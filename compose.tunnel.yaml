@@ -1,0 +1,21 @@
+services:
+  caddy: !reset null
+  portal:
+    environment:
+      PORTAL_TUNNEL: "1"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8081/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+  cloudflared:
+    image: "${CLOUDFLARED_IMAGE:?Set the cloudflared image digest in .env}"
+    restart: unless-stopped
+    command: ["tunnel", "--no-autoupdate", "run", "--token-file", "/run/secrets/tunnel_token"]
+    volumes:
+      - type: bind
+        source: "${TUNNEL_TOKEN_PATH:?Set the tunnel credential path in .env}"
+        target: /run/secrets/tunnel_token
+        read_only: true
+        bind:
+          create_host_path: false
+    read_only: true
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]

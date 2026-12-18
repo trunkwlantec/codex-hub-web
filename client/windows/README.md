@@ -1,0 +1,20 @@
+# AI Hub Client 0.9.0 · Windows
+
+Install Node.js 24 or later and sign into Codex Desktop. Extract the entire ZIP under your own Windows account. Keep the app folder next to AI Hub Client.exe.
+
+1. In your own AI Hub Web portal, sign in as a regular user. Select Settings → 添加Codex to generate a one-time pairing code.
+2. Run AI Hub Client.exe. Choose 绑定并连接. Check the destination. For the generic build enter your server's HTTPS origin and the code. A download from the portal already has its origin.
+3. Minimize to stay online. Closing the window disconnects this host. Reopen the app and choose 开始连接 to reconnect. Select 重新绑定 only to change the binding.
+
+Only pair with a server you trust. Its operators can relay messages and access files under your Windows account's permissions. Never send device.json, logs or a pairing code to support. This build is unsigned. Verify the release SHA-256 before running it.
+
+## 中文
+
+安装 Node.js 24 或更高版本，登录 Windows Codex 桌面版。将 ZIP 完整解压到可写目录，保留 app 子目录。
+
+1. 用普通账号打开自建站，选择「设置 → 添加Codex」，生成 10 分钟内有效的一次性接入码。
+2. 双击 AI Hub Client.exe，选择「绑定并连接」。通用包填写自己的 HTTPS 地址和接入码，从自建站下载的包只需填写接入码。请核对服务地址。
+3. 最小化可保持连接，关闭窗口即断开。下次启动选择「开始连接」，换站才需要「重新绑定」。升级时退出旧进程，用同一 Windows 账号运行新版。
+4. 开源版默认数据目录为 %LOCALAPPDATA%\AIHubWebOSS。请勿公开其中的凭据、日志和附件。解绑请在网页端操作。
+
+仅连接可信服务器。共享完整工作台可能允许他人操作本机文件。异步提问通过普通会话消息回复，部分原生确认仍需要桌面操作。
