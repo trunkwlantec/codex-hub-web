@@ -1,0 +1,13 @@
+{
+	default_sni {$PORTAL_DOMAIN}
+}
+
+{$PORTAL_DOMAIN} {
+	tls {
+		issuer acme {
+			dir https://acme-v02.api.letsencrypt.org/directory
+			profile shortlived
+		}
+	}
+	reverse_proxy portal:8080
+}

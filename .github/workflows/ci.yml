@@ -1,0 +1,68 @@
+name: CI
+on:
+  pull_request:
+  push:
+    branches: ["**"]
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run client:pack
+      - run: npm test
+      - name: Test the packaged Windows GUI with a fixture
+        shell: powershell
+        run: |
+          $zip = Get-Item release/codex-hub-client-windows-*.zip
+          $dest = Join-Path $env:RUNNER_TEMP 'windows-client'
+          Expand-Archive -LiteralPath $zip.FullName -DestinationPath $dest
+          $env:AI_HUB_GENERIC_TEST = '1'
+          ./scripts/check-windows-gui.ps1 -ClientDir $dest
+          $env:AI_HUB_GENERIC_TEST = ''
+          ./scripts/check-windows-gui.ps1 -ClientDir $dest
+      - run: npm run test:portal-ui
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-client
+          path: release/codex-hub-client-windows-*.zip
+          if-no-files-found: error
+          retention-days: 7
+
+  portal:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      PORTAL_DOMAIN: hub.example.com
+      CLOUDFLARED_IMAGE: cloudflare/cloudflared:latest
+      TUNNEL_TOKEN_PATH: /tmp/placeholder
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check tracked history
+        run: bash .github/scan.sh git .
+      - run: docker compose config --quiet
+      - run: docker compose -f compose.yaml -f compose.tunnel.yaml config --quiet
+      - run: docker build -t codex-hub:ci .
+      - name: Check the production image and its embedded client
+        run: |
+          docker run -d --name portal -e PORTAL_ORIGIN=https://hub.example.com -p 127.0.0.1:8080:8080 codex-hub:ci
+          trap 'docker logs portal && docker rm -f portal' EXIT
+          # Docker may reset an accepted connection before Node starts listening.
+          curl -fsS --retry 15 --retry-delay 2 --retry-all-errors --max-time 5 http://127.0.0.1:8080/healthz
+          docker cp portal:/app "$RUNNER_TEMP/payload"
+          bash .github/scan.sh dir "$RUNNER_TEMP/payload"

@@ -1,0 +1,32 @@
+.languageSwitch {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  background: var(--side);
+  border: 1px solid var(--line);
+  padding: 3px;
+  border-radius: 10px;
+  color: var(--quiet);
+}
+.languageSwitch svg { margin-inline: 5px; }
+.languageSwitch button {
+  min-height: 30px;
+  padding: 4px 10px;
+  border-radius: 7px;
+  color: inherit;
+  font-size: 13px;
+  font-weight: 550;
+  line-height: 1.25;
+  white-space: nowrap;
+}
+.languageSwitch button[aria-pressed="true"] {
+  background: var(--card);
+  color: var(--ink);
+  box-shadow: 0 1px 4px #10243220;
+}
+.languageSwitch button:hover { color: var(--ink); }
+.portalLanding > .languageSwitch { position: absolute; top: 18px; right: 20px; }
+.portalLanding:has(.languageSwitch) { padding-block: 78px 48px; }
+.settingsMenu .languageSwitch { margin: 2px 8px 10px; }
+.brand .languageSwitch { margin-left: auto; }
+.localLanguage { display: flex; justify-content: center; padding: 6px 0; }

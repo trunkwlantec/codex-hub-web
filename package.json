@@ -1,0 +1,51 @@
+{
+  "name": "codex-hub",
+  "version": "0.8.2",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "vite --host 127.0.0.1",
+    "server": "node --env-file-if-exists=.env server/index.ts",
+    "build": "tsc --noEmit && vite build",
+    "client:pack": "npm run build && node scripts/package-client.mjs",
+    "start": "node --env-file-if-exists=.env server/index.ts",
+    "test": "node --test test/*.test.ts",
+    "test:ui": "node scripts/check-ui.ts",
+    "portal": "node --env-file-if-exists=.env gateway/index.ts",
+    "user:add": "node --env-file-if-exists=.env gateway/user.ts",
+    "test:portal-ui": "node scripts/check-portal.ts"
+  },
+  "dependencies": {
+    "@fastify/multipart": "^10.1.9",
+    "@fastify/static": "^11.0.0",
+    "diff": "^8.0.4",
+    "fastify": "^5.12.8",
+    "file-type": "^22.3.0",
+    "lucide-react": "^1.89.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-markdown": "^10.1.0",
+    "remark-gfm": "^4.0.1",
+    "semver": "7.8.6",
+    "web-push": "^4.0.0",
+    "ws": "^8.23.2",
+    "fflate": "^0.8.4"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.0",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@types/semver": "^7.8.0",
+    "@types/web-push": "^3.6.4",
+    "@types/ws": "^8.18.2",
+    "@vitejs/plugin-react": "^6.3.1",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.2"
+  },
+  "license": "MIT",
+  "description": "Self-hosted web dashboard for Codex on Windows"
+}

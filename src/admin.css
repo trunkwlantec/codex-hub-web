@@ -1,0 +1,399 @@
+.adminPage {
+  min-height: 100dvh;
+  background: #f5f7f8;
+  color: #223331;
+}
+.adminBar {
+  border-bottom: 1px solid #dce4e2;
+  background: #fff;
+}
+.adminBarInner,
+.adminMain {
+  max-width: 1240px;
+  margin: 0 auto;
+  padding-inline: clamp(18px, 4vw, 60px);
+}
+.adminBarInner,
+.adminBrand,
+.adminTitle,
+.adminTools,
+.adminListFooter,
+.adminListFooter div,
+.adminDevices,
+.adminDialogFoot,
+.adminSuccess {
+  display: flex;
+  align-items: center;
+}
+.adminBarInner {
+  height: 66px;
+  justify-content: space-between;
+}
+.adminBrand {
+  gap: 12px;
+  color: #576965;
+}
+.adminBrand img { filter: brightness(0.08); }
+.adminBrand strong {
+  color: #233c37;
+  font-size: 16px;
+}
+.adminBrandSep {
+  color: #b5c1bd;
+}
+.adminAccountAction,
+.adminActions button,
+.adminPrimary,
+.adminDanger,
+.adminCancel,
+.adminListFooter button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  border-radius: 7px;
+}
+.adminAccountAction {
+  flex: none;
+  padding: 7px 9px;
+  color: #51645f;
+}
+.adminMain {
+  padding-top: clamp(32px, 6vh, 70px);
+  padding-bottom: 50px;
+}
+.adminTitle,
+.adminTools,
+.adminListFooter {
+  justify-content: space-between;
+  gap: 16px;
+}
+.adminTitle {
+  margin-bottom: 25px;
+}
+.adminTitle h1 {
+  font-size: clamp(26px, 3vw, 35px);
+  line-height: 1.25;
+  letter-spacing: -0.04em;
+  margin: 0;
+}
+.adminTitle p {
+  margin: 8px 0 0;
+  color: #65756f;
+}
+button.adminPrimary,
+button.adminDanger,
+button.adminCancel {
+  padding: 10px 16px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+button.adminPrimary {
+  color: white;
+  background: #23594f;
+}
+button.adminPrimary:hover:not(:disabled) {
+  background: #194a41;
+}
+.adminList {
+  background: #fff;
+  border: 1px solid #dbe4e0;
+  border-radius: 12px;
+  overflow: hidden;
+  box-shadow: 0 2px 6px #17393106;
+}
+.adminTools {
+  padding: 20px 24px;
+}
+.adminTools h2 {
+  font-size: 17px;
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.adminTools h2 small {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  background: #edf2f0;
+  color: #536962;
+  border-radius: 5px;
+  padding: 2px 7px;
+}
+.adminSearch {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid #d6dfdc;
+  border-radius: 7px;
+  padding: 0 10px;
+  color: #687b74;
+}
+.adminSearch:focus-within {
+  outline: 2px solid #277360;
+}
+.adminSearch input {
+  background: none;
+  border: 0;
+  outline: 0;
+  min-width: 0;
+  width: 190px;
+  height: 35px;
+}
+.adminTable {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+  font-size: 14px;
+}
+.adminTable th,
+.adminTable td {
+  padding: 15px 12px;
+  border-top: 1px solid #e4eae7;
+}
+.adminTable th {
+  font-size: 12px;
+  font-weight: 600;
+  color: #52675f;
+  background: #f5f8f7;
+}
+.adminTable td {
+  color: #4e6059;
+}
+.adminTable th:first-child,
+.adminTable td:first-child {
+  padding-left: 24px;
+}
+.adminTable th:last-child,
+.adminTable td:last-child {
+  padding-right: 24px;
+  text-align: right;
+}
+.adminName {
+  overflow-wrap: anywhere;
+  width: 26%;
+}
+.adminName strong {
+  color: #1d352d;
+  font-size: 15px;
+}
+.adminIdentity {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.adminIdentity > div {
+  display: grid;
+  gap: 3px;
+  justify-items: start;
+  min-width: 0;
+}
+.adminPresence {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: #5a6b64;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.adminPresence::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #879890;
+}
+.adminPresence[data-online="true"] {
+  color: #216446;
+}
+.adminPresence[data-online="true"]::before {
+  background: #27865a;
+}
+.adminIdentity .adminPresence[data-online="false"] {
+  color: #9f4138;
+}
+.adminIdentity .adminPresence[data-online="false"]::before {
+  background: #b84843;
+}
+.userAvatar {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  border-radius: 9px;
+  width: 31px;
+  height: 31px;
+  color: #296656;
+  background: #e6f0eb;
+  vertical-align: middle;
+  font-weight: 650;
+}
+.adminDevices {
+  gap: 6px 8px;
+  flex-wrap: wrap;
+  font-variant-numeric: tabular-nums;
+}
+.adminActions {
+  white-space: nowrap;
+}
+.adminActions button {
+  padding: 6px 8px;
+  color: #276455;
+}
+.adminActions .adminDelete {
+  color: #9f4138;
+  margin-left: 4px;
+}
+.adminListFooter {
+  min-height: 50px;
+  padding: 10px 24px;
+  border-top: 1px solid #e4eae7;
+  color: #687970;
+  font-size: 12px;
+}
+.adminListFooter div {
+  gap: 10px;
+}
+.adminListFooter button {
+  border: 1px solid #dbe3de;
+  padding: 5px;
+}
+.adminListFooter button:disabled {
+  opacity: 0.45;
+}
+.adminEmpty {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  padding: 52px 15px;
+  color: #74847d;
+}
+.adminSuccess,
+.adminError {
+  padding: 12px 15px;
+  margin-bottom: 15px;
+  border-radius: 7px;
+}
+.adminSuccess {
+  gap: 8px;
+  background: #e4f1e9;
+  color: #21593b;
+}
+.adminError {
+  background: #fff1ea;
+  color: #823d25;
+}
+.adminDialogFoot {
+  justify-content: flex-end;
+  gap: 10px;
+}
+.adminDialog form > p {
+  margin: 0;
+  line-height: 1.7;
+}
+.adminCancel {
+  border: 1px solid #dce2df;
+}
+.adminDanger,
+.adminDanger:hover:not(:disabled) {
+  color: white;
+  background: #a23f35;
+}
+@media (max-width: 760px) {
+  .adminTable th,
+  .adminTable td {
+    padding-inline: 8px;
+  }
+  .adminActions svg {
+    display: none;
+  }
+  .adminSearch input {
+    width: 145px;
+  }
+  .adminTools {
+    padding: 16px;
+  }
+  .adminBarInner {
+    height: 56px;
+  }
+  .adminTable th:nth-child(3),
+  .adminTable td:nth-child(3) {
+    display: none;
+  }
+}
+@media (max-width: 570px) {
+  .adminBrand {
+    gap: 6px;
+  }
+  .adminBrandSep,
+  .adminBrand > span:last-child {
+    display: none;
+  }
+  .adminAccountAction { min-height: 44px; min-width: 40px; padding: 6px; }
+  .adminBrand { min-width: 0; }
+  .adminBarInner,
+  .adminMain {
+    padding-inline: 14px;
+  }
+  .adminTitle {
+    gap: 8px;
+  }
+  .adminTitle p {
+    font-size: 12px;
+  }
+  .adminTools {
+    flex-wrap: wrap;
+  }
+  .adminSearch input {
+    width: 110px;
+  }
+  .adminTable,
+  .adminTable tbody {
+    display: block;
+  }
+  .adminTable thead {
+    display: none;
+  }
+  .adminTable tr {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    border-top: 1px solid #e1e8e5;
+    padding: 14px 16px;
+    gap: 8px;
+  }
+  .adminTable td,
+  .adminTable td:first-child,
+  .adminTable td:last-child {
+    border: 0;
+    padding: 0;
+    text-align: left;
+  }
+  .adminName {
+    width: auto;
+    grid-column: 1/-1;
+  }
+  .adminTable td:nth-child(2),
+  .adminTable td:nth-child(4) {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+    grid-column: 1/-1;
+  }
+  .adminTable td[data-label]::before {
+    content: attr(data-label);
+    color: #73867c;
+  }
+  .adminActions {
+    grid-column: 1/-1;
+  }
+  .adminActions button {
+    padding: 5px 8px;
+  }
+  .adminTable .adminActions {
+    text-align: right;
+  }
+  .adminListFooter {
+    padding-inline: 16px;
+  }
+}

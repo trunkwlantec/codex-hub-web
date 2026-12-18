@@ -1,0 +1,45 @@
+name: Release
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    uses: ./.github/workflows/ci.yml
+  publish:
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      actions: read
+      contents: write
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-client
+          path: release
+      - name: Check tag and assemble release assets
+        run: |
+          version=$(node -p 'require("./package.json").version')
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          test "$GITHUB_REF_NAME" = "v$version"
+          test -f "release/codex-hub-client-windows-$version.zip"
+          git archive --format=zip --prefix="codex-hub-$version/" -o "release/codex-hub-$version-source.zip" HEAD
+          (cd release && sha256sum *.zip > SHA256SUMS)
+          bash .github/scan.sh dir release
+          echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}:$version" >> "$GITHUB_ENV"
+      - run: docker build -t "$IMAGE" .
+      - name: Publish versioned artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker push "$IMAGE"
+          gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes release/*.zip release/SHA256SUMS
