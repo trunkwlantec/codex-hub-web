@@ -6,7 +6,7 @@ Self-host one web dashboard for Codex Desktop on your Windows machines. Switch h
 
 ![AI Hub Web dashboard with sample conversations](docs/screenshots/dashboard.png)
 
-**0.9.0** includes a Linux portal, a Windows connector and a Chinese-language web UI. The portal supports separate users, read-only or interactive thread sharing, full workspace sharing, personal website tabs and optional Web Push. Some prompts still need confirmation in Codex Desktop.
+**0.8.2** includes a Linux portal, a Windows connector and a Chinese-language web UI. The portal supports separate users, read-only or interactive thread sharing, full workspace sharing, personal website tabs and optional Web Push. Some prompts still need confirmation in Codex Desktop.
 
 ## Start a portal
 

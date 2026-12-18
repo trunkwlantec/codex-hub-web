@@ -1,4 +1,4 @@
-# AI Hub Client 0.9.0 · Windows
+# AI Hub Client 0.8.2 · Windows
 
 Install Node.js 24 or later and sign into Codex Desktop. Extract the entire ZIP under your own Windows account. Keep the app folder next to AI Hub Client.exe.
 
