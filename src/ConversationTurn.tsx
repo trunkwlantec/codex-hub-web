@@ -215,7 +215,7 @@ function Message({ item }: { item: Item }) {
                 >
                   <Globe size={18} />
                   <span>
-                    <strong>{tr("AI Hub Web · 工作台")}</strong>
+                    <strong>{tr("Codex Hub · 工作台")}</strong>
                     <small>{location.host}</small>
                   </span>
                   <ExternalLink size={14} />

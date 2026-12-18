@@ -27,7 +27,7 @@ jobs:
       - name: Test the packaged Windows GUI with a fixture
         shell: powershell
         run: |
-          $zip = Get-Item release/ai-hub-client-windows-*.zip
+          $zip = Get-Item release/codex-hub-client-windows-*.zip
           $dest = Join-Path $env:RUNNER_TEMP 'windows-client'
           Expand-Archive -LiteralPath $zip.FullName -DestinationPath $dest
           $env:AI_HUB_GENERIC_TEST = '1'
@@ -37,7 +37,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: windows-client
-          path: release/ai-hub-client-windows-*.zip
+          path: release/codex-hub-client-windows-*.zip
           if-no-files-found: error
           retention-days: 7
 
@@ -57,10 +57,10 @@ jobs:
         run: bash .github/scan.sh git .
       - run: docker compose config --quiet
       - run: docker compose -f compose.yaml -f compose.tunnel.yaml config --quiet
-      - run: docker build -t ai-hub-web:ci .
+      - run: docker build -t codex-hub:ci .
       - name: Check the production image and its embedded client
         run: |
-          docker run -d --name portal -e PORTAL_ORIGIN=https://hub.example.com -p 127.0.0.1:8080:8080 ai-hub-web:ci
+          docker run -d --name portal -e PORTAL_ORIGIN=https://hub.example.com -p 127.0.0.1:8080:8080 codex-hub:ci
           trap 'docker logs portal && docker rm -f portal' EXIT
           curl -fsS --retry 10 --retry-delay 2 --retry-connrefused http://127.0.0.1:8080/healthz
           docker cp portal:/app "$RUNNER_TEMP/payload"

@@ -1,8 +1,8 @@
-# Self-hosting AI Hub Web
+# Self-hosting Codex Hub
 
 ## HTTPS with Caddy
 
-Use the [quick start](../README.md#start-a-portal) with a dedicated hostname. Set PORTAL_DOMAIN to the hostname alone. Keep the Compose project name stable across upgrades so Docker reuses the same named volumes. Caddy handles public TLS. Only Caddy publishes host ports. The portal's /healthz route returns a JSON status.
+For direct HTTPS, use a dedicated hostname and the base `compose.yaml` only. Skip the loopback override in the [quick start](../README.md#start-a-portal). Point DNS at the public address and route TCP ports 80 and 443 to the Docker host. Set `PORTAL_DOMAIN` in `.env` to the hostname alone, then run `docker compose up -d --build`. On a new deployment, create the administrator with `docker compose exec portal npm run user:add -- admin --admin`. Keep the Compose project name stable across upgrades so Docker reuses the same named volumes. Caddy handles public TLS. Only Caddy publishes host ports. The portal's /healthz route returns a JSON status.
 
 ~~~sh
 docker compose ps
@@ -14,7 +14,7 @@ Replace the example hostname in every command. Keep log output private. If the p
 
 ## Optional Cloudflare Tunnel
 
-Use a Compose version supporting the !reset tag. Set PORTAL_DOMAIN, CLOUDFLARED_IMAGE (prefer an immutable digest) and TUNNEL_TOKEN_PATH in .env. Use an absolute path to a token file outside the repository, readable by cloudflared. Configure the tunnel for your public hostname, preserve the original Host header, require HTTPS at the edge, and forward to http://portal:8081 over the private Compose network.
+This variant runs `cloudflared` inside Compose. Use it instead of the [host-based proxy](../README.md#access-codex-hub-away-from-home). Omit `compose.override.yaml` and use a Compose version supporting the !reset tag. Set PORTAL_DOMAIN, CLOUDFLARED_IMAGE (prefer an immutable digest) and TUNNEL_TOKEN_PATH in .env. Use an absolute path to a token file outside the repository, readable by cloudflared. Configure the tunnel for your public hostname, preserve the original Host header, require HTTPS at the edge, and forward to `http://portal:8081` over the private Compose network.
 
 ~~~sh
 docker compose -f compose.yaml -f compose.tunnel.yaml config --quiet
@@ -26,7 +26,7 @@ Use both -f arguments for subsequent operations. This configuration replaces Cad
 
 ## Existing TLS proxy
 
-Build the Dockerfile with docker build -t ai-hub-web:0.8.2 . or use a versioned image you have already published. Run one portal with a persistent writable volume at /data, set PORTAL_ORIGIN to the exact public HTTPS origin, and proxy all paths including upgrades to port 8080 on a private network. Preserve the public Host header. No path prefix is supported. The portal personalizes the Windows download with this origin. Its ZIP checksum therefore differs from a generic release ZIP. Verify a site-specific ZIP against a digest obtained independently from the operator.
+Build the Dockerfile with docker build -t codex-hub:0.8.2 . or use a versioned image you have already published. Run one portal with a persistent writable volume at /data, set PORTAL_ORIGIN to the exact public HTTPS origin, and proxy all paths including upgrades to port 8080 on a private network. Preserve the public Host header. No path prefix is supported. The portal personalizes the Windows download with this origin. Its ZIP checksum therefore differs from a generic release ZIP. Verify a site-specific ZIP against a digest obtained independently from the operator.
 
 ## Backup and recovery
 
@@ -46,4 +46,4 @@ Before an upgrade, keep the previous image and matching backup. Rebuild from the
 
 ## 中文要点
 
-默认部署由 Caddy 自动处理 HTTPS。使用隧道时请保留两个配置文件参数，源站使用容器内地址 http://portal:8081。更新时保持 Compose 项目名不变，先停写并备份完整数据卷，保留旧镜像。恢复时先在隔离环境使用空卷演练，确认授权、登录和接入正常。
+默认部署由 Caddy 自动处理 HTTPS。使用隧道时请保留两个配置文件参数，源站使用容器内地址 `http://portal:8081`。更新时保持 Compose 项目名不变，先停写并备份完整数据卷，保留旧镜像。恢复时先在隔离环境使用空卷演练，确认授权、登录和接入正常。

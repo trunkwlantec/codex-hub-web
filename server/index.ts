@@ -307,7 +307,7 @@ if (!packaged && existsSync(resolve(dist, "index.html")))
   await app.register(serve, { root: dist });
 const host = "127.0.0.1";
 await app.listen({ port, host });
-if (!packaged) console.log("AI Hub Web listening on " + host + ":" + port);
+if (!packaged) console.log("Codex Hub listening on " + host + ":" + port);
 const binding = resolve(dataDir, "device.json");
 let connector: ReturnType<typeof connectDevice> | undefined;
 const tools = {

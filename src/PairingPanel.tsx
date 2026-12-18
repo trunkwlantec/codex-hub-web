@@ -8,7 +8,7 @@ export function ClientDownloads() {
   return <div className="pairPackages">
       <a href="/api/client-package/windows" download aria-label={tr("下载 Windows 接入包")}>
         <Monitor className="pairOs" /><strong>Windows</strong><Download className="pairDownload" />
-        <small>{tr("双击「AI Hub Client.exe」")}</small>
+        <small>{tr("双击「Codex Hub Client.exe」")}</small>
       </a>
     </div>;
 }

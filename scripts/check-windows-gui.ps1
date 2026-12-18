@@ -19,7 +19,7 @@ $app = Join-Path $FixtureDirectory 'app'
 $scripts = Join-Path $app 'scripts'
 $flags = [Reflection.BindingFlags]'NonPublic,Instance'
 $form = $null
-$taskName = 'AI Hub Web UI test ' + [guid]::NewGuid().ToString('N')
+$taskName = 'Codex Hub UI test ' + [guid]::NewGuid().ToString('N')
 function Await-Ui([scriptblock]$Condition) {
     $until = [datetime]::UtcNow.AddSeconds(25)
     while (!(& $Condition)) {
@@ -91,7 +91,7 @@ function Test-Connector {
         Await-Ui { $codexRow.Primary.Enabled -and $codexRow.Badge.Text -eq '未绑定' }
         if ($row.Name -ne 'codex') { throw 'Codex detection failed' }
         $version = (Get-Content -LiteralPath (Join-Path $app 'package.json') -Raw | ConvertFrom-Json).version
-        if (!$form.Text.StartsWith("AI Hub Client v$version · ") -or !$form.Text.Contains([Environment]::MachineName)) { throw 'Version or hostname missing' }
+        if (!$form.Text.StartsWith("Codex Hub Client v$version · ") -or !$form.Text.Contains([Environment]::MachineName)) { throw 'Version or hostname missing' }
         Check-RowLayout $row
         Save-Preview $form $Preview
 
@@ -258,7 +258,7 @@ function Test-Connector {
         $form.Close()
         $after = [IO.File]::ReadAllText($logFile)
         if ($after -notmatch 'after-clear' -or $after -match 'retention-') { throw 'Cleared records returned on shutdown' }
-        Write-Output 'PASS AI Hub Client title, log clear, cancel, and subsequent writes'
+        Write-Output 'PASS Codex Hub Client title, log clear, cancel, and subsequent writes'
         Write-Output 'PASS connection recovery without popups, terminal errors, diagnostics, and persistent 10,000-line retention'
     } finally {
         if ($form) { $form.Close(); $form.Dispose() }
@@ -266,8 +266,8 @@ function Test-Connector {
 }
 try {
     New-Item -ItemType Directory -Path $scripts -Force | Out-Null
-    $exe = Join-Path $FixtureDirectory 'AI Hub Client.exe'
-    Copy-Item -LiteralPath (Join-Path $ClientDir 'AI Hub Client.exe') -Destination $exe
+    $exe = Join-Path $FixtureDirectory 'Codex Hub Client.exe'
+    Copy-Item -LiteralPath (Join-Path $ClientDir 'Codex Hub Client.exe') -Destination $exe
     $env:CODEX_WEB_DATA = $FixtureDirectory
     $env:LOCALAPPDATA = Join-Path $FixtureDirectory 'local-app-data'
     $status = [IO.File]::ReadAllText((Join-Path $ClientDir 'app/scripts/client-ui.ps1'))

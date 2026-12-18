@@ -32,7 +32,7 @@ import { Modal } from "./Modal";
 import { api, isConnectionError } from "./api";
 import { ClientDownloads, PairingPanel } from "./PairingPanel";
 import { forDevice, Workspace } from "./workspace";
-import { SharedCodexList, SharedCodexConversation, SentShares, type SentAgent, type SentShareCategory } from "./SharedCodex";
+import { SharedInbox, SentShares, type SentAgent, type SentShareCategory } from "./SharedCodex";
 import { fullAgentScope } from "../shared/collaboration";
 import { isToolId, toolIcons, toolLabels, type ToolId } from "../shared/tools";
 import "./portal.css";
@@ -156,7 +156,7 @@ function Portal() {
       <div className="loginPanel">
         <div className="loginBrand">
           <img src="/mark.svg?v=3" alt="" width="44" height="44" />
-          <h1>AI Hub Web</h1>
+          <h1>Codex Hub</h1>
         </div>
         {account === null ? (
           <Credentials
@@ -206,6 +206,10 @@ function Dashboard({ user, exit }: { user: User; exit: () => void }) {
   );
   const [tool, setTool] = useState(currentToolInUrl);
   const [panel, setPanel] = useState(() => panelFromUrl());
+  const lastIncoming = useRef("");
+  useEffect(() => {
+    if (panel?.kind === "incoming") lastIncoming.current = panel.id;
+  }, [panel]);
   const [sentSearch, setSentSearch] = useState({ agents: "", sessions: "" });
   const [sentAgent, setSentAgent] = useState<SentAgent | null>(null);
   const [sentRevision, setSentRevision] = useState(0);
@@ -252,7 +256,7 @@ function Dashboard({ user, exit }: { user: User; exit: () => void }) {
     }))], tabOrder);
   useEffect(() => {
     tabBar.current?.querySelector('[aria-current="page"]')?.scrollIntoView({ block: "nearest", inline: "nearest" });
-  }, [site?.id, currentKey, fullKey, tabs.length, tabOrder.join(","), fullscreen]);
+  }, [panel?.kind, site?.id, currentKey, fullKey, tabs.length, tabOrder.join(","), fullscreen]);
   const phase = useConnectionPhase(serviceUnstable ||
     Boolean(current?.connected && !current.upgradeRequired && unstableDevice === currentKey) ||
     Boolean(fullGrant?.connected && unstableDevice === fullKey));
@@ -492,6 +496,11 @@ function Dashboard({ user, exit }: { user: User; exit: () => void }) {
             </button>
             );
           })}
+          <button aria-current={panel?.kind === "incoming" ? "page" : undefined}
+            onClick={() => { if (panel?.kind !== "incoming") openShared(lastIncoming.current); }}>
+            <Inbox className="deviceToolIcon" aria-hidden="true" />
+            <span className="deviceLabel">{tr("别人共享")}</span>
+          </button>
         </nav>
         {phase === "failed" && <button className="retryConnection" onClick={retryConnection}
           aria-label={tr("连接异常，立即重试")}>{tr("重试")}</button>}
@@ -523,8 +532,8 @@ function Dashboard({ user, exit }: { user: User; exit: () => void }) {
         site ? null :
           <div className="portalEmpty"><p role="status">{tr("正在读取网址…")}</p></div> :
         panel?.kind === "agent" ?
-        incomingAgents === null ? <div className="portalEmpty"><p role="status">{tr("正在读取共享智能体…")}</p></div> :
-        fullGrant ? <div className="portalEmpty"><MonitorOff /><h1>{fullGrant.name}</h1><p role="status">{tr("共享智能体离线或工具未就绪")}</p></div> :
+        incomingAgents === null ? <div className="portalEmpty"><p role="status">{tr("正在读取共享的 Codex…")}</p></div> :
+        fullGrant ? <div className="portalEmpty"><MonitorOff /><h1>{fullGrant.name}</h1><p role="status">{tr("共享的 Codex 已离线或尚未就绪")}</p></div> :
         <SharedAgentPanel key={sharedTabKey(panel.device, panel.tool)} account={user.id}
           grants={agentGrants}
           grantId={panel.grant} thread={panel.thread} select={(grant, thread = "") =>
@@ -532,9 +541,8 @@ function Dashboard({ user, exit }: { user: User; exit: () => void }) {
         <SentShares category={panel.category} selectCategory={category => openPanel({ kind: "sent", category })}
           search={sentSearch[panel.category]} setSearch={value => setSentSearch(old => ({ ...old, [panel.category]: value }))}
           open={(device, nextTool, thread) => choose(device, nextTool, { thread })}
-          manageAgent={setSentAgent} refreshKey={sentRevision} /> : panel ? panel.id ?
-        <SharedCodexConversation key={panel.id} id={panel.id} account={user.id} back={() => openShared()} /> :
-        <SharedCodexList open={openShared} /> : (
+          manageAgent={setSentAgent} refreshKey={sentRevision} /> : panel ?
+        <SharedInbox id={panel.id} account={user.id} open={openShared} /> : (
         <div className="portalEmpty">
           {current ? <MonitorOff /> : <Network />}
           <h1>
@@ -578,7 +586,7 @@ function Dashboard({ user, exit }: { user: User; exit: () => void }) {
           <Laptop size={17} aria-hidden="true" />{tr("Codex 设置")}
         </button>}
         {current && <button onClick={() => show("agent-share")}>
-          <Share2 size={17} aria-hidden="true" />{tr("共享智能体")}
+          <Share2 size={17} aria-hidden="true" />{tr("共享 Codex")}
         </button>}
         <button onClick={() => show("tab-order")}><ListOrdered size={17} aria-hidden="true" />{tr("调整标签顺序")}</button>
         <button onClick={() => show("notifications")}><Bell size={17} aria-hidden="true" />{tr("消息通知")}</button>

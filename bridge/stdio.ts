@@ -273,7 +273,7 @@ export class AppServer {
     });
     try {
       await this.request("initialize", {
-        clientInfo: { name: "codex_web", title: "AI Hub Web", version: clientVersion },
+        clientInfo: { name: "codex_web", title: "Codex Hub", version: clientVersion },
         capabilities: { experimentalApi: true },
       });
       child.stdin.write(JSON.stringify({ method: "initialized" }) + "\n");

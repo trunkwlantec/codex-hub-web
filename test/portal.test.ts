@@ -238,11 +238,11 @@ test(
     assert.equal((await req(route, manager)).status, 403);
     const download = await req(route, a);
     if (download.status === 200) {
-      assert.equal(download.headers.get("content-disposition"), 'attachment; filename="ai-hub-client-windows-' + clientVersion + '.zip"');
+      assert.equal(download.headers.get("content-disposition"), 'attachment; filename="codex-hub-client-windows-' + clientVersion + '.zip"');
       const { unzipSync } = await import("fflate");
       const zip = unzipSync(new Uint8Array(await download.arrayBuffer()));
       assert.equal(Buffer.from(zip["app/portal-origin.txt"]).toString().trim(), "http://127.0.0.1:8080");
-      assert.ok(zip["AI Hub Client.exe"] && zip.LICENSE);
+      assert.ok(zip["Codex Hub Client.exe"] && zip.LICENSE);
     } else assert.equal(download.status, 503);
     const managed=await (await req("users",manager,{name:"managed",password:secret})).json();
     const old=(await req("login","",{name:"managed",password:secret})).headers.get("set-cookie")!.split(";")[0];

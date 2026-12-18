@@ -1,7 +1,7 @@
 self.addEventListener("push", (event) => {
   const payload = event.data?.json() || {};
   event.waitUntil(
-    self.registration.showNotification("AI Hub Web", {
+    self.registration.showNotification("Codex Hub", {
       body: payload.state || "任务状态已更新",
       icon: "/icon-192.png?v=3",
       tag: payload.tag,

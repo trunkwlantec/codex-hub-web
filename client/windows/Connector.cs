@@ -22,7 +22,7 @@ namespace AiHub {
             bool created;
             using (var instance = new System.Threading.Mutex(true, @"Local\AIHubWebOSS.Connector", out created)) {
                 if (!created) {
-                    MessageBox.Show(Language.T("接入窗口已打开，请在原窗口管理连接。"), "AI Hub Client");
+                    MessageBox.Show(Language.T("接入窗口已打开，请在原窗口管理连接。"), "Codex Hub Client");
                     return 0;
                 }
                 SetProcessDPIAware();
@@ -240,7 +240,7 @@ namespace AiHub {
 
         internal Connector() {
             SuspendLayout();
-            Text = "AI Hub Client · " + Environment.MachineName;
+            Text = "Codex Hub Client · " + Environment.MachineName;
             Font = new Font("Microsoft YaHei UI",10);
             AutoScaleDimensions = new SizeF(96,96);
             AutoScaleMode = AutoScaleMode.Dpi;
@@ -856,7 +856,7 @@ namespace AiHub {
                 row.PackageOrigin = (string)config["packageOrigin"];
                 row.Loaded = true;
                 if (row.Signal == "settings") row.Error = row.Signal = "";
-                Text = "AI Hub Client v" + config["version"] + " · " + Environment.MachineName;
+                Text = "Codex Hub Client v" + config["version"] + " · " + Environment.MachineName;
             } catch (Exception error) {
                 if (closing) return;
                 row.Loaded = false;

@@ -145,6 +145,7 @@ export async function api<T = any>(
       ? { signal }
       : {
           method: "POST",
+          signal,
           headers: {
             "x-codex-web": "1",
             ...(!form ? { "content-type": "application/json" } : {}),

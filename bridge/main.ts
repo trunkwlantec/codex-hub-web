@@ -4,9 +4,9 @@ import { existsSync, mkdirSync } from "node:fs";
 import { clientVersion } from "../shared/client-packages.ts";
 
 if (process.platform !== "win32") throw Error("接入端仅支持 Windows。");
-process.title = "AI Hub Client · 接入服务";
-console.log("AI Hub Client · 接入服务 " + clientVersion);
-console.log("正在连接本机 Codex。双击 AI Hub Client.exe 可以查看状态。");
+process.title = "Codex Hub Client · 接入服务";
+console.log("Codex Hub Client · 接入服务 " + clientVersion);
+console.log("正在连接本机 Codex。双击 Codex Hub Client.exe 可以查看状态。");
 
 const dataRoot = join(process.env.LOCALAPPDATA || homedir(), "AIHubWebOSS");
 const base = resolve(process.env.CODEX_WEB_DATA || dataRoot);

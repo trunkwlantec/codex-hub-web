@@ -29,7 +29,7 @@ async function pasteScreenshot(input: Locator) {
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.fillStyle = "#222831";
     ctx.font = "bold 35px sans-serif";
-    ctx.fillText("AI Hub Web", 90, 84);
+    ctx.fillText("Codex Hub", 90, 84);
     ctx.font = "26px sans-serif";
     ctx.fillText("新建会话", 90, 172);
     ctx.fillText("项目", 90, 240);
@@ -73,7 +73,10 @@ async function checkWebsite(page: Page, width: number) {
   await settings.click();
   await page.getByRole("button", { name: "English", exact: true }).click();
   await expect(page.getByRole("button", { name: "Change password" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Share Codex", exact: true })).toBeVisible();
+  await expect(tabs.getByRole("button", { name: "Shared with me", exact: true })).toBeVisible();
   await expect(page.locator(".workspacePane .shell")).toContainText("New chat");
+  await expect(page.locator(".workspacePane .brand b")).toHaveText("Codex Hub");
   await page.getByRole("button", { name: "中文", exact: true }).click();
   await expect(page.getByRole("button", {name:"编辑网址"})).toHaveCount(0);
   await page.getByRole("button", {name:"添加网址"}).click();
@@ -227,8 +230,8 @@ try {
   const manager = await store.createUser("manager", password, true);
   const adminPage = await browser.newPage();
   await adminPage.goto(origin + "?device=old-bookmark");
-  await expect(adminPage).toHaveTitle("AI Hub Web v" + clientVersion);
-  await expect(adminPage.getByRole("heading", {name: "AI Hub Web", exact: true})).toBeVisible();
+  await expect(adminPage).toHaveTitle("Codex Hub v" + clientVersion);
+  await expect(adminPage.getByRole("heading", {name: "Codex Hub", exact: true})).toBeVisible();
   await expect(adminPage.locator(".loginPanel form")).toBeVisible();
   await expect(adminPage.locator(".loginPanel > p")).toHaveCount(0);
   await adminPage.getByLabel("账号", { exact: true }).fill(manager.name);
@@ -349,7 +352,7 @@ try {
   const packageFile = { id: "a".repeat(64), name: windowsPackage };
   const reportFile = { id: "b".repeat(64), name: "汇总 01.pdf" };
   const richReply = [
-    "[下载 AI Hub Client v" + clientVersion + "](C:/demo/release/" + packageFile.name + ")",
+    "[下载 Codex Hub Client v" + clientVersion + "](C:/demo/release/" + packageFile.name + ")",
     "[汇总报告](<file:///C:/reports/汇总%2001.pdf>) · [外部链接](https://example.com/" + packageFile.name + ")",
     "[本地同名甲](a/result.txt) · [本地同名乙](b/result.txt)",
     "| 功能 | 难度 | 预计工作量 |\n| --- | --- | ---: |\n| Codex CLI 接入 | 🟢 简单 | 1～2 天 |\n| Codex 桌面版 | 🟠 较难 | 3～5 天 |",
@@ -359,6 +362,7 @@ try {
   let readState: {unread:boolean; revision:string} | undefined;
   const readChanges: string[] = [];
   let homeFlags: string[] = [];
+  const sharedMessages: { id: string; role: "user"; text: string; files: [] }[] = [];
   let desktopGoal = "";
   let promptCount = 0;
   const answerMessages: {action: string; threadId: string; prompt: string}[] = [];
@@ -371,17 +375,22 @@ try {
 
   let gate: Promise<void> | undefined;
 
+  const englishScreenshots = process.env.DOCS_SCREENSHOTS === "en";
   for (const name of ["家用电脑", "办公电脑"]) {
-    const registration = store.enroll(store.issue(owner.id).code, name);
+    const displayName = englishScreenshots ? (name === "家用电脑" ? "Home" : "Office") : name;
+    const registration = store.enroll(store.issue(owner.id).code, displayName);
     ids.push(registration.id);
     const thread = {
       id: threadId,
       projectId,
-      title: name + "会话",
+      title: englishScreenshots ? "Review login flow" : name + "会话",
       status: { type: "idle" },
       pinned: 0,
       updatedAt: Date.now(),
     };
+    const exampleChats = englishScreenshots ? ["Fix mobile layout", "Run checkout tests"].map((title, i) => ({
+      ...thread, title, id: randomUUID(), pinned: null, updatedAt: thread.updatedAt - (i + 1) * 900000,
+    })) : [];
     agents.push(
       connectDevice(
         { ...registration, origin },
@@ -420,7 +429,7 @@ try {
               }
               if (path === `threads/${threadId}/share`) return Response.json({ title: "独立共享会话", canSend: true });
               if (path.startsWith(`threads/${threadId}/share/history`))
-                return Response.json({ title: "独立共享会话", turns: homeFlags.length ? [{ id: liveTurn, status: "inProgress", items: [] }] :
+                return Response.json({ title: "独立共享会话", turns: homeFlags.length ? [{ id: liveTurn, status: "inProgress", items: sharedMessages }] :
                   [{id:"answered",status:"completed",items:[replyItem]}],
                   nextCursor: null });
               const pendingThread = name === "家用电脑" && homeFlags.length > 0 ?
@@ -436,6 +445,8 @@ try {
                 }
 
                 await gate;
+                if (action.prompt === "从单条共享会话发送")
+                  sharedMessages.push({ id: action.id, role: "user", text: action.prompt, files: [] });
                 return Response.json({ state: "confirmed", threadId, message: "已同步" });
               }
               if (path.startsWith("actions/"))
@@ -457,13 +468,14 @@ try {
               if (path === "projects")
                 return Response.json({
                   projects: [
-                    { projectId, label: name + "项目", path: "C:/test" },
+                    { projectId, label: englishScreenshots ? "Web app" : name + "项目", path: "C:/test" },
                   ],
                 });
               if (path.startsWith("threads?")) {
                 if (!path.includes("archived=true")) return Response.json({ threads: [
                   pendingThread ?? { ...thread, readState: name === "家用电脑" ? readState : undefined,
                     status: name === "家用电脑" ? homeStatus : { type: "idle" } },
+                  ...exampleChats,
                 ], nextCursor: null });
                 archiveRequests.push(path);
                 const second = path.includes("cursor=next");
@@ -507,8 +519,8 @@ try {
       ),
     );
   }
-  for (const width of [1360, 390, 320]) {
-    const page = await browser.newPage({ viewport: { width, height: 800 }, hasTouch: width < 761 });
+  for (const width of englishScreenshots ? [1360, 480] : [1360, 390, 320]) {
+    const page = await browser.newPage({ viewport: { width, height: englishScreenshots && width === 480 ? 850 : 800 }, hasTouch: width < 761 });
     const errors: string[] = [];
     page.on("pageerror", (e) => errors.push(e.message));
     await page.goto(origin);
@@ -517,13 +529,26 @@ try {
     await page.reload();
     await expect(page.locator("html")).toHaveAttribute("lang", "en");
     await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeVisible();
+    if (englishScreenshots) {
+      await page.getByLabel("Username", { exact: true }).fill(owner.name);
+      await page.getByLabel("Password", { exact: true }).fill(password);
+      await page.getByRole("button", { name: "Sign in", exact: true }).click();
+      await expect(page.locator(".listRow").filter({ hasText: "Review login flow" }).first()).toBeVisible();
+      await expect(page.locator("body")).not.toContainText(/\p{Script=Han}/u);
+      await page.mouse.move(0, 0);
+      await page.evaluate(() => document.fonts.ready.then(() => undefined));
+      await page.screenshot({ path: join("docs/screenshots", width === 1360 ? "dashboard.en.png" : "mobile.en.png"), animations: "disabled" });
+      await page.close();
+      console.log("PASS English screenshot " + width + "px");
+      continue;
+    }
     await page.getByRole("button", { name: "中文", exact: true }).click();
     const brand = page.locator(".loginBrand");
     if (process.env.DOCS_SCREENSHOTS === "1" && width === 1360) {
       await page.getByLabel("账号",{exact:true}).waitFor();
       await page.screenshot({path:join("docs/screenshots","login.png")});
     }
-    await expect(brand.getByRole("heading", { name: "AI Hub Web" })).toBeVisible();
+    await expect(brand.getByRole("heading", { name: "Codex Hub" })).toBeVisible();
     const logo = await brand.locator("img").boundingBox();
     const title = await brand.getByRole("heading").boundingBox();
     assert(logo && title && logo.x + logo.width <= title.x);
@@ -533,7 +558,7 @@ try {
     await page.getByLabel("密码", { exact: true }).fill(password);
     await page.getByRole("button", { name: "登录", exact: true }).click();
     await checkWebsite(page, width);
-    await expect(page).toHaveTitle("AI Hub Web v" + clientVersion);
+    await expect(page).toHaveTitle("Codex Hub v" + clientVersion);
     if (process.env.DOCS_SCREENSHOTS === "1" && width !== 390) {
       await expect(page.locator(".workspacePane .shell")).toBeVisible();
       await page.screenshot({path:join("docs/screenshots",width === 1360 ? "dashboard.png" : "mobile.png")});
@@ -1032,6 +1057,7 @@ try {
       liveText = "";
       homeStatus = "idle";
       supportsAppend = false;
+      agents[0].announce();
     }
     const settings = page.locator(".deviceBar").getByRole("button", { name: "设置", exact: true });
     const menu = page.getByRole("dialog", { name: "设置", exact: true });
@@ -1043,30 +1069,31 @@ try {
     await menu.getByRole("button", { name: "我共享的", exact: true }).click();
     await expect(page.getByRole("heading", { name: "我共享的" })).toBeVisible();
     const categories = page.getByRole("group", { name: "共享类型" });
-    await expect(categories.getByRole("button", { name: "智能体", exact: true })).toHaveAttribute("aria-pressed", "true");
+    await expect(categories.getByRole("button", { name: "Codex", exact: true })).toHaveAttribute("aria-pressed", "true");
     await categories.getByRole("button", { name: "会话", exact: true }).click();
     await expect(page.getByText("还没有共享过会话", { exact: true })).toBeVisible();
     await select("家用电脑");
     if (width === 1360) {
       await settings.click();
-      await menu.getByRole("button", { name: "共享智能体", exact: true }).click();
-      const shareDialog = page.getByRole("dialog", { name: "共享智能体" });
+      await menu.getByRole("button", { name: "共享 Codex", exact: true }).click();
+      const shareDialog = page.getByRole("dialog", { name: "共享 Codex" });
       await expect(shareDialog.getByRole("checkbox")).toHaveCount(0);
       await expect(shareDialog.getByLabel("共享项目")).toHaveCount(0);
       await shareDialog.getByLabel("接收者账号").fill(shareRecipient.name);
-      await shareDialog.getByRole("button", { name: "共享整个智能体" }).click();
-      await expect(shareDialog.getByText("已授予完整工作台权限")).toBeVisible();
+      await expect(shareDialog.getByRole("note")).toContainText("此 Codex 的所有会话");
+      await shareDialog.getByRole("button", { name: "共享某个 Codex", exact: true }).click();
+      await expect(shareDialog.getByText("已共享此 Codex")).toBeVisible();
       await shareDialog.getByRole("button", { name: "关闭", exact: true }).click();
       const sessionGrant = store.share(owner.id, ids[0], threadId, shareRecipient, "独立共享会话", "operate");
       await menu.getByRole("button", { name: "我共享的", exact: true }).click();
       const outgoing = page.getByRole("region", { name: "我共享的" });
       await expect(outgoing.getByRole("heading", { name: "家用电脑", exact: true })).toBeVisible();
-      await expect(outgoing.getByText("完整工作台权限", { exact: true })).toBeVisible();
+      await expect(outgoing.getByText("此 Codex 的完整权限", { exact: true })).toBeVisible();
       await outgoing.getByRole("button", { name: "管理授权", exact: true }).click();
       await expect(shareDialog.getByText(shareRecipient.name, { exact: true })).toBeVisible();
       await shareDialog.getByRole("button", { name: "关闭", exact: true }).click();
-      const agentSearch = outgoing.getByRole("searchbox", { name: "搜索已共享智能体" });
-      await agentSearch.fill("其他智能体");
+      const agentSearch = outgoing.getByRole("searchbox", { name: "搜索已共享的 Codex" });
+      await agentSearch.fill("其他主机");
       await expect(outgoing.getByText("没有匹配的共享")).toBeVisible();
       await categories.getByRole("button", { name: "会话", exact: true }).click();
       await page.reload();
@@ -1077,7 +1104,7 @@ try {
       const update = page.waitForResponse(r => r.url().endsWith("/" + sessionGrant.id + "/role"));
       await outgoing.getByRole("combobox", { name: shareRecipient.name + " 的权限" }).selectOption("operate");
       assert.equal((await update).status(), 200);
-      await categories.getByRole("button", { name: "智能体", exact: true }).click();
+      await categories.getByRole("button", { name: "Codex", exact: true }).click();
       await page.setViewportSize({ width: 320, height: 800 });
       assert(await page.evaluate(() => document.documentElement.scrollWidth === innerWidth));
       await page.setViewportSize({ width, height: 850 });
@@ -1090,21 +1117,64 @@ try {
         await expect(visitor.getByRole("button", { name: "新建会话", exact: true })).toBeVisible();
         const composer = visitor.getByPlaceholder("给 Codex 发送消息…");
         const before = writes.length;
-        await composer.fill("从共享工作台发送");
+        await composer.fill("从共享的 Codex 发送");
         await visitor.getByRole("button", { name: "发送消息", exact: true }).click();
         await expect.poll(() => writes.length).toBe(before + 1);
         await outgoing.getByRole("button", { name: "取消共享给 " + shareRecipient.name }).click();
         await page.getByRole("dialog", { name: "取消共享" }).getByRole("button", { name: "确认取消" }).click();
         await expect(outgoing.getByText("已取消共享给 " + shareRecipient.name)).toBeVisible();
         await expect(visitor.getByRole("button", { name: "新建会话", exact: true })).toHaveCount(0);
+        const secondOwner = await store.createUser("QA", password);
+        const reviewHost = store.enroll(store.issue(secondOwner.id).code, "Review PC");
+        store.share(secondOwner.id, reviewHost.id, randomUUID(), shareRecipient, "测试报告");
+        store.share(secondOwner.id, reviewHost.id, randomUUID(), shareRecipient, "发布计划");
+        const inboxTab = visitor.locator(".deviceTabs").getByRole("button", { name: "别人共享", exact: true });
+        await inboxTab.click();
+        await expect(inboxTab).toHaveAttribute("aria-current", "page");
+        const sidebar = visitor.getByRole("complementary", { name: "别人共享" });
+        const reviews = sidebar.getByRole("region", { name: secondOwner.name });
+        await expect(reviews.locator(".chatNav")).toHaveCount(2);
+        await expect(sidebar.locator(".brand b")).toHaveText("Codex Hub");
+        await reviews.getByRole("button", { name: secondOwner.name, exact: true }).click();
+        await expect(reviews.locator(".chatNav")).toHaveCount(0);
+        const ownGroup = sidebar.getByRole("region", { name: owner.name });
+        const sharedChat = ownGroup.getByRole("button", { name: /独立共享会话/ });
+        await sidebar.getByRole("button", { name: "搜索会话" }).click();
+        const searchDialog = visitor.getByRole("dialog", { name: "搜索会话" });
+        const filter = searchDialog.getByRole("searchbox");
+        await filter.fill("qa");
+        await expect(searchDialog.locator(".listRow")).toHaveCount(2);
+        await filter.fill("测试");
+        await expect(searchDialog.locator(".listRow")).toHaveCount(1);
+        await searchDialog.getByRole("button", { name: "关闭", exact: true }).click();
+        await visitor.setViewportSize({ width: 320, height: 800 });
+        const mobileNav = visitor.getByRole("button", { name: "打开导航" });
+        await mobileNav.click();
+        await sharedChat.click();
+        await expect(sidebar).not.toBeVisible();
+        await mobileNav.click();
+        await expect(sidebar).toBeVisible();
+        await visitor.setViewportSize({ width: 1360, height: 800 });
+        await expect(sharedChat).toHaveAttribute("aria-current", "page");
+        assert.equal(new URL(visitor.url()).searchParams.get("shared"), sessionGrant.id);
         homeFlags = ["waitingOnUserInput"];
-        await visitor.goto(origin + "?shared=" + sessionGrant.id);
+        await visitor.reload();
+        await expect(sharedChat).toHaveAttribute("aria-current", "page");
         await expect(visitor.getByRole("heading", { name: "独立共享会话" })).toBeVisible();
         await expect(visitor.getByText("Codex 正在等待回答", { exact: true })).toBeVisible({ timeout: 8000 });
         homeFlags = [];
         await expect(visitor.getByText("Codex 正在等待回答", { exact: true })).toHaveCount(0);
         await expect(visitor.locator(".questionReplies dd")).toHaveText(replies.map(row=>row.answer));
-        await visitor.getByRole("textbox", { name: "协作消息" }).fill("从单条共享会话发送");
+        const sharedInput = visitor.getByRole("textbox", { name: "协作消息" });
+        const sharedSend = visitor.getByRole("button", { name: "发送消息", exact: true });
+        homeFlags = ["executing"];
+        await sharedInput.fill("从单条共享会话发送");
+        await expect(sharedInput).toHaveAttribute("placeholder", "可以先写草稿…", { timeout: 8000 });
+        await expect(sharedSend).toBeDisabled();
+        supportsAppend = true;
+        agents[0].announce();
+        await expect(sharedInput).toHaveAttribute("placeholder", "给当前会话追加消息…", { timeout: 8000 });
+        await expect(sharedSend).toBeEnabled();
         await pasteScreenshot(visitor.getByRole("textbox", { name: "协作消息" }));
         await expect(visitor.getByLabel("移除 image.png")).toBeVisible();
         await expect(visitor.locator(".sharedComposer .draftImage img")).toBeVisible();
@@ -1112,9 +1182,23 @@ try {
         await expect(visitor.locator(".originalViewer img")).toHaveJSProperty("naturalWidth", 480);
         await visitor.locator(".originalViewer").getByRole("button", {name:"关闭"}).click();
         await expect(visitor.getByRole("textbox", {name:"协作消息"})).toHaveValue("从单条共享会话发送");
-        await visitor.getByRole("button", { name: "发送", exact: true }).click();
-        await expect(visitor.getByText("已发送", { exact: true })).toBeVisible();
+        let release!: () => void;
+        gate = new Promise<void>(resolve => { release = resolve; });
+        try {
+          await sharedSend.click();
+          await expect(visitor.locator(".outgoingMessage")).toContainText("从单条共享会话发送");
+          await expect(sharedInput).toHaveValue("");
+          await sharedInput.fill("下一条草稿");
+        } finally { release(); }
         await expect.poll(() => writes.length).toBe(before + 2);
+        await expect(visitor.locator(".outgoingMessage")).toHaveCount(0);
+        await expect(visitor.getByText("从单条共享会话发送", { exact: true })).toHaveCount(1);
+        await expect(visitor.getByText("已发送", { exact: true })).toHaveCount(0);
+        await expect(sharedInput).toHaveValue("下一条草稿");
+        await expect(sharedSend).toBeEnabled();
+        homeFlags = [];
+        supportsAppend = false;
+        agents[0].announce();
       } finally {
         await visitor.close();
       }
@@ -1130,7 +1214,7 @@ try {
     await expect(page.locator(".pairCode")).toHaveText(/^[A-F0-9-]{19}$/);
     await page.context().grantPermissions(["clipboard-read","clipboard-write"], { origin });
     const dialog = page.getByRole("dialog", {name:"添加Codex"});
-    await expect(dialog.getByRole("link", {name:"下载 Windows 接入包"})).toContainText("AI Hub Client.exe");
+    await expect(dialog.getByRole("link", {name:"下载 Windows 接入包"})).toContainText("Codex Hub Client.exe");
     const supported = dialog.locator(".pairCodex");
     await expect(supported.locator("strong")).toHaveText("Codex");
     await expect(supported).toContainText("Windows 桌面版");
@@ -1266,7 +1350,7 @@ try {
     await transcript.getByRole("button",{name:"本轮消息读取失败，点击重试"}).click();
     await expect(first.locator(".message")).toHaveText(["最早一轮的提问", /对话 1/]);
     await expect(transcript.locator(".message.user")).toHaveCount(3);
-    const link = first.getByRole("link", {name:"下载 AI Hub Client v" + clientVersion, exact:true});
+    const link = first.getByRole("link", {name:"下载 Codex Hub Client v" + clientVersion, exact:true});
     await expect(link.locator("svg")).toBeVisible();
     await expect(first.locator("a[download]")).toHaveCount(3);
     await expect(first).not.toContainText(packageFile.name);

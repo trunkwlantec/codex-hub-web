@@ -146,7 +146,7 @@ export class PortalPush {
     const row = this.store.db.prepare("SELECT subscription FROM portal_push WHERE session=?").get(session);
     if (!row) throw fault(409, "请先开启通知");
     try {
-      await this.deliver(session, String(row.subscription), { title: "AI Hub Web", body: "测试通知 · 消息通知已开启", tag: randomUUID() });
+      await this.deliver(session, String(row.subscription), { title: "Codex Hub", body: "测试通知 · 消息通知已开启", tag: randomUUID() });
       return { ok: true };
     } catch { throw fault(502, "推送服务暂不可用，请检查网络或重新开启通知"); }
   }
@@ -205,7 +205,7 @@ export class PortalPush {
             const title = typeof e.title === "string" ? e.title.replace(/[\r\n]/g, " ").slice(0, 72) : "";
             const label = kind === "input" && Number.isSafeInteger(e.count) && e.count! > 0
               ? "有 " + e.count + " 个问题等待回答" : pushLabels[kind];
-            const payload = { title: "AI Hub Web · " + target.name, body: (title || toolLabels[tool]) + "\n" + label,
+            const payload = { title: "Codex Hub · " + target.name, body: (title || toolLabels[tool]) + "\n" + label,
               tag: digest(target.session + device + tool + e.thread), device, thread: e.thread, tool };
             if (focused) view.pending = { key, kind, target, payload };
             else this.record(target, device, key, payload);

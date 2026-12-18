@@ -2,11 +2,11 @@
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
 Set-Location -LiteralPath $root
-if (![Console]::IsInputRedirected) { throw '请双击 AI Hub Client.exe 打开接入端。' }
+if (![Console]::IsInputRedirected) { throw '请双击 Codex Hub Client.exe 打开接入端。' }
 [Console]::OutputEncoding = New-Object Text.UTF8Encoding($false)
 if ([Console]::InputEncoding.CodePage -ne 65001) { [Console]::InputEncoding = New-Object Text.UTF8Encoding($false) }
 $form = [Console]::In.ReadToEnd() | ConvertFrom-Json
-if ($form -isnot [pscustomobject]) { throw '请双击 AI Hub Client.exe 打开接入端。' }
+if ($form -isnot [pscustomobject]) { throw '请双击 Codex Hub Client.exe 打开接入端。' }
 if ([version](& node -p process.versions.node) -lt [version]'24.0') { throw 'Install Node.js 24 or newer.' }
 $node = (Get-Command node.exe).Source
 $binary = $null
@@ -21,7 +21,7 @@ $launch = @{node=$node; binary=$binary}
 $envFileArgs = @()
 if (Test-Path -LiteralPath '.env' -PathType Leaf) { $envFileArgs += '--env-file=.env' }
 $data = & $node @envFileArgs --input-type=module -e "import path from 'node:path'; console.log(path.resolve(process.env.CODEX_WEB_DATA || path.join(process.env.LOCALAPPDATA,'AIHubWebOSS')))"
-if ($LASTEXITCODE -ne 0) { throw 'Could not locate AIHubWebOSS data.' }
+if ($LASTEXITCODE -ne 0) { throw 'Could not locate Codex Hub data.' }
 $data = ($data | Select-Object -Last 1).Trim()
 $binding = Join-Path $data 'device.json'
 New-Item -ItemType Directory -Force -Path $data | Out-Null

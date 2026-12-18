@@ -79,9 +79,12 @@ button:hover:not(:disabled) {
   width: 24px;
   height: 24px;
 }
+@media (min-width: 761px) and (max-width: 1350px) {
+  .brand { gap: 4px; padding-inline: 5px; }
+}
 .brand b {
   white-space: nowrap;
-  font-size: 17px;
+  font-size: 20px;
   letter-spacing: -0.9px;
   font-weight: 650;
 }
@@ -179,7 +182,7 @@ button:hover:not(:disabled) {
   white-space: nowrap;
   text-overflow: ellipsis;
 }
-.folderHead button:last-child {
+.folderHead button + button {
   color: var(--quiet);
   padding: 6px;
 }

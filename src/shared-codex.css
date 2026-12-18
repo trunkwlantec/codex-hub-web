@@ -122,20 +122,14 @@
 }
 .codexShareRows li > button:not(.codexShareEntry) { color: var(--share-danger, var(--danger, #973832)); flex-shrink: 0; }
 .codexShareRows small { display: block; color: var(--quiet, #50616e); margin-top: 4px; }
+.shareInbox .tree > p { margin: 10px; overflow-wrap: anywhere; }
+.shareInbox .sectionTitle { overflow-wrap: anywhere; }
+.shareInbox .topActions { flex: none; }
 .codexSharedPane { flex: 1; min-height: 0; overflow: auto; }
 .codexSharedList { max-width: 760px; margin: auto; padding: 24px 18px; }
 .codexShareEntry { width: 100%; padding: 6px 4px; text-align: left; }
 .codexShareEntry:hover { color: var(--green, #256156); }
 .codexSharedConversation { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-.codexSharedConversation > header {
-  display: flex; gap: 10px; align-items: center; padding: 8px 16px;
-  border-bottom: 1px solid var(--line, #dce4e8);
-}
-.codexSharedConversation h1 { font-size: 1.05rem; margin: 0; min-width: 0; overflow-wrap: anywhere; }
-.codexSharedConversation > header > span {
-  flex: none; color: var(--quiet, #50616e); padding: 3px 8px;
-  border: 1px solid var(--line, #dce4e8); border-radius: 12px; font-size: .78rem;
-}
 .codexSentPane { background: var(--side); }
 .codexSentList { max-width: 880px; padding: clamp(16px, 4vw, 32px); margin-inline: auto; }
 .codexSentHeader { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-bottom: 20px; }
@@ -255,20 +249,8 @@
   .codexSentRecipients time, .sentAgentRole { grid-area: 2 / 1; }
   .codexSentRecipients .codexShareRowActions { grid-area: 1 / 2 / span 2; }
 }
-.sharedComposer, .sharedComposerUnavailable { width: min(720px, calc(100% - 24px)); margin: 10px auto; }
-.sharedComposer {
-  padding: 10px 12px;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--card);
-}
-.sharedComposer textarea { width: 100%; min-height: 66px; resize: vertical; border: 0; background: var(--card); }
-.sharedComposer p { margin: 6px 0 0; }
-.sharedComposerActions { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.sharedComposerActions label { display: inline-flex; gap: 5px; align-items: center; position: relative; cursor: pointer; padding: 8px; }
-.sharedComposerActions label:focus-within { outline: 2px solid var(--link); }
-.sharedComposerActions input { position: absolute; inset: 0; opacity: 0; inline-size: 100%; cursor: pointer; }
-.sharedComposerActions button { display: flex; gap: 6px; align-items: center; margin: 0; }
+.sharedComposerUnavailable { width: min(856px, calc(100% - 24px)); margin: 10px auto; }
+.sharedComposer p { margin: 6px 4px; }
 .sharedComposer [role="alert"], .agentShareDialog [role="alert"] { color: light-dark(#a33c37, #ffaba5); }
 .agentShareScope { padding: 12px 14px; border-radius: 10px; background: var(--hover); line-height: 1.55; }
 .agentShareConfirm { padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; }

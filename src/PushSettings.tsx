@@ -105,7 +105,7 @@ export function PushSettingsDialog({ close }: { close: () => void }) {
     if (info) void perform(() => save({ settings: { ...info.settings, [kind]: !info.settings[kind] } }));
   }
   return <Modal title={tr("消息通知")} close={close} className="pushDialog">
-    {!supported() ? <p role="status">{tr("请在支持系统通知的浏览器中通过 HTTPS 打开 AI Hub Web。")}</p> : <>
+    {!supported() ? <p role="status">{tr("请在支持系统通知的浏览器中通过 HTTPS 打开 Codex Hub。")}</p> : <>
       <div className="pushMain">
         <Bell size={20} />
         <div><strong>{tr("系统通知")}</strong><small>{tr("仅当前浏览器和登录会话生效")}</small></div>

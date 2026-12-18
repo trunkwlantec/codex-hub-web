@@ -33,14 +33,14 @@ for (const name of ["fastify", "@fastify/static", "@fastify/multipart", "web-pus
 const runtime = {};
 async function windowsGui() {
   const temp = await mkdtemp(path.join(tmpdir(), "aihub-gui-"));
-  const output = path.join(temp, "AI Hub Client.exe");
+  const output = path.join(temp, "Codex Hub Client.exe");
   try {
     const win = process.platform === "win32";
     const compiler = win ? path.join(process.env.SystemRoot, "Microsoft.NET/Framework/v4.0.30319/csc.exe") : "mcs";
     const versionFile = path.join(temp, "Version.cs");
     if (!/^\d+\.\d+\.\d+$/.test(clientVersion)) throw Error("Expected major.minor.patch");
     await writeFile(versionFile, [
-      '[assembly: System.Reflection.AssemblyProduct("AI Hub Client")]',
+      '[assembly: System.Reflection.AssemblyProduct("Codex Hub Client")]',
       '[assembly: System.Reflection.AssemblyVersion("' + clientVersion + '.0")]',
       '[assembly: System.Reflection.AssemblyFileVersion("' + clientVersion + '.0")]',
       '[assembly: System.Reflection.AssemblyInformationalVersion("' + clientVersion + '")]'
@@ -93,7 +93,7 @@ files[app+"package.json"] = Buffer.from(JSON.stringify({private:true,type:"modul
 for (const f of [...(await readdir(path.join(root,"shared"))).filter(f=>f.endsWith(".ts")).map(f=>"shared/"+f), "bridge/connection.ts", "bridge/main.ts", "bridge/stdio.ts", "bridge/pipe.ts", "bridge/turn-error.ts", "bridge/approval.ts",
   ...(await readdir(path.join(root, "server"))).filter(f => f.endsWith(".ts")).map(f => "server/" + f)])
   await include(f, app + f);
-files["AI Hub Client.exe"] = await windowsGui();
+files["Codex Hub Client.exe"] = await windowsGui();
 await include("client/windows/client-ui.ps1", app + "scripts/client-ui.ps1", "ps");
 await include("scripts/connect.ps1", app + "scripts/connect.ps1", "ps");
 await writeFile(path.join(root, "release", filename), zipSync(files, { level: 9, mtime: new Date(2020, 0, 1) }));

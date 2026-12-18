@@ -87,7 +87,7 @@ export async function portal(options: { directory: string; origin: string; pushT
   function wholeAgentPeer(device: string, write: boolean, tool: ToolId) {
     const peer = collaborationPeer(device, write, tool);
     if (!peer.tools[tool]?.tools.includes(wholeAgentCapability))
-      throw fault(503, "请在原主机更新 " + toolLabels[tool] + " 接入端以共享整个智能体");
+      throw fault(503, "请在原主机更新 " + toolLabels[tool] + " 接入端后再共享此 Codex");
     return peer;
   }
   function roleOf(value: unknown): ShareRole {
@@ -259,7 +259,7 @@ export async function portal(options: { directory: string; origin: string; pushT
     if (!address || !/^https?:$/.test(address.protocol) || !address.hostname || address.username || address.password ||
       address.href.length > 2048 || input.startsWith("/") || (explicit && !/^https?:\/\/[^/]/i.test(input)))
       throw fault(400, "仅支持不含账号密码的 HTTP 或 HTTPS 网址");
-    if (address.origin === origin) throw fault(400, "不能添加 AI Hub Web 自身的地址");
+    if (address.origin === origin) throw fault(400, "不能添加 Codex Hub 自身的地址");
     return store.saveWebsite(account.id, id, title.trim(), address.href);
   }
   app.post("/api/account/websites", req => saveWebsite(req));
@@ -381,8 +381,12 @@ export async function portal(options: { directory: string; origin: string; pushT
     const grant = store.incomingShare(recipient, id);
     if (!grant) throw fault(404, "共享已取消或不存在");
     const peer = relay.peers.get(grant.device), codex = peer?.tools.codex;
-    const access = { role: grant.role, canOperate: grant.role === "operate" && (grant.writeMode === "thread" ?
-      !!codex?.online && codex.tools.includes("web_codex_shares") : !!codex?.tools.includes(scopedWritesCapability)) };
+    const canOperate = grant.role === "operate" && (grant.writeMode === "thread" ?
+      !!codex?.online && codex.tools.includes("web_codex_shares") : !!codex?.tools.includes(scopedWritesCapability));
+    // Scoped collaboration writes require an idle turn. Thread grants use the owner's send action.
+    const access = { role: grant.role, canOperate,
+      canSendWhileRunning: canOperate && grant.writeMode !== "thread" ? undefined :
+        canOperate && !!codex?.tools.includes("web_send_while_running") };
     if (req.query.checkInput !== "1" || !peer || !codex?.online) return access;
     // Older connectors omit the current waiting state from sanitized shared history.
     return tracked(req, reply, recipient, () => !!store.incomingShare(recipient, id), async signal => {
@@ -398,7 +402,7 @@ export async function portal(options: { directory: string; origin: string; pushT
     const tool = (req.query as { tool?: unknown })?.tool ?? "codex";
     if (!isToolId(tool)) throw fault(404, "工具不支持共享");
     if (!device || !idPattern.test(device) || (grant !== undefined && !idPattern.test(grant)))
-      throw fault(404, "共享智能体不存在");
+      throw fault(404, "共享的 Codex 不存在");
     if (!store.owned(account.id, device).includes(tool)) throw fault(404, "此智能体未接入该工具");
     return { account, device, tool, grant: grant! };
   }
@@ -410,7 +414,7 @@ export async function portal(options: { directory: string; origin: string; pushT
   });
   app.post<{ Params: AgentTarget; Body: { username?: unknown; access?: unknown } }>(ownerAgent, req => {
     const { account, device, tool } = agentTarget(req);
-    if (req.body?.access !== "workbench") throw fault(400, "请从新版网页确认授予完整工作台权限");
+    if (req.body?.access !== "workbench") throw fault(400, "请刷新网页，确认共享所选的 Codex");
     const recipient = store.recipient(account.id, req.body?.username);
     throttle("share-agent:" + account.id, 60);
     store.grantFullAgent(account.id, device, recipient, tool);

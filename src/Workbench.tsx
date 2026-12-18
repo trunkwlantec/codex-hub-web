@@ -1,14 +1,13 @@
+import { ThreadActivity, composerTurn, matchingItems, OutgoingMessage, ChatNav, ComposerBar, ComposerInput, FolderHead, SidebarBrand, WorkspaceNav } from "./WorkbenchChrome";
 import { LanguageSwitch } from "./LanguageSwitch";
 import { tr, useLanguage } from "./i18n.ts";
 import { useState, useRef, useEffect, useLayoutEffect, useCallback, useMemo, Fragment } from "react";
 import { Modal } from "./Modal";
-import { codexAccept, pasteAttachments } from "./clipboard";
+import { pasteAttachments } from "./clipboard";
 import { DraftAttachments, storeDraftFiles, useDraftUpload, type DraftFile } from "./DraftAttachments";
 import { useWorkspace, workspaceIsActive } from "./workspace";
 import {
-  PanelLeft,
   SquarePen,
-  Search,
   Archive,
   Folder,
   FolderOpen,
@@ -17,7 +16,6 @@ import {
   Plus,
   Pin,
   Bell,
-  ArrowUp,
   Cpu,
   X,
   Ellipsis,
@@ -30,11 +28,8 @@ import {
   Trash2,
   Clock3,
   CornerDownLeft,
-  Menu,
   FolderGit2,
   ArrowUpRight,
-  LoaderCircle,
-  FileText,
   Inbox,
   Share2,
 } from "lucide-react";
@@ -44,7 +39,7 @@ import { ConversationTurn } from "./ConversationTurn";
 import { ArchiveList } from "./ArchiveList";
 import { UsagePanel } from "./UsagePanel";
 import { PlanQuestions, SessionGoal } from "./SessionControls";
-import { CodexAttentionBadge, CodexAttentionNotice, DesktopQuestions, questionKey } from "./CodexAttention";
+import { CodexAttentionNotice, DesktopQuestions, questionKey } from "./CodexAttention";
 import { CodexApprovals } from "./CodexApprovals";
 import { codexApprovalCapability } from "../shared/codex-approval";
 import { codexAttention } from "../shared/codex-attention";
@@ -83,16 +78,6 @@ type Submission = {
   names: string[];
   previous: string[];
 };
-
-// A prompt may be sent more than once, including within a single active turn.
-// Only a new user item can replace the local copy.
-function matchingItems(detail: Detail | null, text: string) {
-  const normalize = (s: string) => s.trim().replace(/\r\n?/g, "\n");
-  const target = normalize(text);
-  return detail?.turns.flatMap(turn => turn.items
-    .filter(i => i.role === "user" && normalize(i.displayText ?? i.text) === target)
-    .map(i => turn.id + ":" + i.id)) ?? [];
-}
 
 export function Workbench() {
   useLanguage();
@@ -232,8 +217,7 @@ export function Workbench() {
   const latestTurn = useRef<{ thread: string; turn: string } | null>(null);
   const snapshots = useRef(new Map<string, { page: Detail; saved: number }>());
   const scroll = useRef<HTMLDivElement>(null),
-    input = useRef<HTMLTextAreaElement>(null),
-    picker = useRef<HTMLInputElement>(null);
+    input = useRef<HTMLTextAreaElement>(null);
   const historyPages = useConversationHistory(id, detail, setDetail, scroll, stick);
   const { pending: unread, receipt, markRead } = useUnreadThreads(prefix, events);
   const received = useRef<{ thread: string; through: number; turn: string; finished: boolean; readState?: Thread["readState"] } | null>(null);
@@ -274,7 +258,7 @@ export function Workbench() {
     (device ? "devices/" + encodeURIComponent(device) + "/codex-approvals/" : "approvals/") + encodeURIComponent(id) : undefined;
   const threadRunning = running(thread);
   const canSendWhileRunning = health.tools.includes("web_send_while_running");
-  const waitingForTurn = threadRunning && !canSendWhileRunning;
+  const { waiting: waitingForTurn, placeholder } = composerTurn(threadRunning, canSendWhileRunning);
   const group = projects.find(
     (p) => p.projectId === (thread?.projectId || project),
   );
@@ -751,7 +735,6 @@ export function Workbench() {
       status(e);
     } finally {
       setUploading(false);
-      if (picker.current) picker.current.value = "";
     }
   }
   const canSend = health.online && !busy && !pending && !uploading && !waitingForTurn &&
@@ -770,9 +753,7 @@ export function Workbench() {
     const pendingInput = t.id === id ? attention : codexAttention(t);
     const hasUnread = !grantId && t.readState ? t.readState.unread : !!unread?.[t.id];
     return <>
-      {health.online && pendingInput ? <CodexAttentionBadge kind={pendingInput} /> : health.online && running(t) && <span role="img" aria-label={tr("正在处理")} title={tr("正在处理")} className="processingBadge">
-        <LoaderCircle size={15} className="spin" aria-hidden="true" />
-      </span>}
+      {health.online && <ThreadActivity attention={pendingInput} running={running(t)} />}
       {hasUnread && <span role="img" aria-label={tr("有未读消息")} title={tr("有未读消息")} className="threadUnread" />}
     </>;
   }
@@ -796,15 +777,9 @@ export function Workbench() {
     );
   }
   const nav = (t: Thread) => (
-    <button
-      key={t.id}
-      className={"chatNav " + (t.id === id ? "selected" : "")}
-      onClick={() => open(t.id)}
-      title={t.title}
-    >
-      <span>{t.title || tr("未命名会话")}</span>
+    <ChatNav key={t.id} selected={t.id === id} open={() => open(t.id)} title={t.title}>
       {indicators(t)}
-    </button>
+    </ChatNav>
   );
   function folder(key: string, label: string, rows: Thread[]) {
     const visible = expanded.has(key)
@@ -812,24 +787,11 @@ export function Workbench() {
       : rows.filter((t, i) => i < 4 || t.id === id);
     return (
       <div key={key} className="folder">
-        <div className="folderHead">
-          <button
-            onClick={() =>
-              setCollapsed((old) => {
-                const n = new Set(old);
-                n.has(key) ? n.delete(key) : n.add(key);
-                return n;
-              })
-            }
-            aria-expanded={!collapsed.has(key)}
-          >
-            {collapsed.has(key) ? (
-              <Folder size={16} />
-            ) : (
-              <FolderOpen size={16} />
-            )}
-            <span>{label}</span>
-          </button>
+        <FolderHead expanded={!collapsed.has(key)} label={label} toggle={() => setCollapsed(old => {
+          const next = new Set(old);
+          next.has(key) ? next.delete(key) : next.add(key);
+          return next;
+        })}>
           <button
             title={tr("在此项目新建")}
             aria-label={tr("在{0}新建会话", label)}
@@ -837,7 +799,7 @@ export function Workbench() {
           >
             <Plus size={15} />
           </button>
-        </div>
+        </FolderHead>
         {!collapsed.has(key) && (
           <>
             {visible.map(nav)}
@@ -877,30 +839,7 @@ export function Workbench() {
         />
       )}
       <aside className="sidebar">
-        <div className="brand">
-          <img src="/mark.svg?v=3" alt="" />
-          <b>
-            AI Hub <em>Web</em>
-          </b>
-          <button
-            className="icon sidebarSearch"
-            title={tr("搜索会话")}
-            aria-label={tr("搜索会话")}
-            onClick={() => show("search")}
-          >
-            <Search size={16} />
-          </button>
-          <button
-            className="icon"
-            title={tr("收起侧栏")}
-            onClick={() => {
-              setSlim(true);
-              setDrawer(false);
-            }}
-          >
-            <PanelLeft size={17} />
-          </button>
-        </div>
+        <SidebarBrand search={() => show("search")} collapse={() => { setSlim(true); setDrawer(false); }} />
         <div className="primaryNav">
           <button onClick={() => open(null)}>
             <SquarePen />
@@ -964,33 +903,8 @@ export function Workbench() {
       </aside>
       <main inert={drawer}>
         <div className="topbar">
-          <button
-            className="icon mobileNav"
-            aria-label={tr("打开导航")}
-            onClick={() => {
-              setDrawer(true);
-              setSlim(false);
-            }}
-          >
-            <Menu />
-          </button>
-          {slim && (
-            <button
-              className="icon expand"
-              aria-label={tr("展开导航")}
-              onClick={() => setSlim(false)}
-            >
-              <PanelLeft />
-            </button>
-          )}
-          <button
-            className="icon workspaceLink"
-            title={tr("返回工作台")}
-            aria-label={tr("返回工作台")}
-            onClick={() => open(null)}
-          >
-            <FolderOpen size={17} />
-          </button>
+          <WorkspaceNav slim={slim} expand={() => setSlim(false)} home={() => open(null)}
+            menu={() => { setDrawer(true); setSlim(false); }} />
           <h1 className="chatTitle">
             {id ? thread?.title || tr("会话") : group?.label || title}
           </h1>
@@ -1145,12 +1059,7 @@ export function Workbench() {
                   : detail ? tr("当前会话还没有消息") : tr("正在读取会话…")}</p>
               )}
               {selectedDetail?.questions?.map(q => <PlanQuestions key={q.token} request={q} act={act} disabled={!health.online || busy || !!pending}/>)}
-              {preview && <div className="message user outgoingMessage">
-                {preview.names.length > 0 && <div className="messageAttachments">{preview.names.map((name,i) =>
-                  <span key={preview.files[i]}><FileText size={14}/> {name}</span>)}</div>}
-                <div className="bubble">{preview.text}</div>
-                <small role="status">{submitted ? busy ? tr("发送中…") : tr("等待桌面确认") : tr("已发送 · 正在同步")}</small>
-              </div>}
+              {preview && <OutgoingMessage preview={preview} pending={!!submitted} busy={busy} />}
             </article>
           ) : scope === "archive" ? (
             <ArchiveList renderRow={listRow} />
@@ -1215,20 +1124,17 @@ export function Workbench() {
             <div className="composer">
               <DraftAttachments files={visibleFiles} uploadingImage={uploadingImage}
                 remove={fileId => saveFiles(files.filter(f => f.id !== fileId))} />
-              <textarea
+              <ComposerInput send={send}
                 aria-label={tr("消息")}
                 aria-describedby={waitingForTurn ? "composer-running" : undefined}
                 placeholder={
                   thread?.archived
                     ? tr("恢复会话后可以继续聊天")
-                    : waitingForTurn
-                      ? tr("可以先写草稿…")
-                      : threadRunning ? tr("给当前会话追加消息…") : tr("给 Codex 发送消息…")
+                    : placeholder
                 }
                 ref={input}
                 value={showDraft ? draft : ""}
                 disabled={!!thread?.archived}
-                rows={2}
                 onPaste={e => pasteAttachments(e, attach, setFeedback)}
                 onChange={(e) => {
                   if (submitted && editedRequest !== submitted.request) {
@@ -1237,42 +1143,14 @@ export function Workbench() {
                   }
                   edit(e.target.value);
                 }}
-                onKeyDown={(e) => {
-                  if (
-                    e.key === "Enter" &&
-                    !e.shiftKey &&
-                    !e.nativeEvent.isComposing &&
-                    matchMedia("(pointer:fine)").matches
-                  ) {
-                    e.preventDefault();
-                    send();
-                  }
-                }}
               />
               {waitingForTurn && (
                 <p id="composer-running" className="composerRunning" role="status">
                   {tr("更新接入端后可在任务处理中发送消息")}
                 </p>
               )}
-              <div className="composeBar">
-                <input
-                  hidden
-                  ref={picker}
-                  type="file"
-                  multiple
-                  accept={codexAccept}
-                  onChange={(e) => void attach(e.target.files)}
-                />
-                <button
-                  className="icon"
-                  aria-label={tr("添加附件")}
-                  title={tr("添加附件，也可在输入框粘贴图片或文件。最多 6 个，每个 20 MB")}
-                  disabled={uploading || !health.online}
-                  onClick={() => picker.current?.click()}
-                >
-                  {uploading ? <LoaderCircle className="spin" /> : <Plus />}
-                </button>
-                <span className="vline" />
+              <ComposerBar attach={attach} uploading={uploading} disableUpload={!health.online}
+                busy={busy} waiting={waitingForTurn} canSend={canSend} send={send}>
                 {canPlan && <select className="modeSelect" aria-label={tr("会话模式")} value={mode}
                   disabled={busy || !!pending || threadRunning || !health.online || !!thread?.archived}
                   onChange={e => chooseMode(e.target.value)}>
@@ -1299,17 +1177,7 @@ export function Workbench() {
                   {level && <small>{level}</small>}
                   <ChevronDown size={12} />
                 </button>
-                <button
-                  className="submit"
-                  aria-label={tr("发送消息")}
-                  aria-describedby={waitingForTurn ? "composer-running" : undefined}
-                  data-waiting={waitingForTurn || undefined}
-                  disabled={!canSend}
-                  onClick={send}
-                >
-                  {busy || waitingForTurn ? <LoaderCircle className="spin" aria-hidden="true" /> : <ArrowUp />}
-                </button>
-              </div>
+              </ComposerBar>
             </div>
           </footer>
         )}

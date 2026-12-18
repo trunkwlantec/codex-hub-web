@@ -30,8 +30,8 @@ jobs:
           version=$(node -p 'require("./package.json").version')
           [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
           test "$GITHUB_REF_NAME" = "v$version"
-          test -f "release/ai-hub-client-windows-$version.zip"
-          git archive --format=zip --prefix="ai-hub-web-$version/" -o "release/ai-hub-web-$version-source.zip" HEAD
+          test -f "release/codex-hub-client-windows-$version.zip"
+          git archive --format=zip --prefix="codex-hub-$version/" -o "release/codex-hub-$version-source.zip" HEAD
           (cd release && sha256sum *.zip > SHA256SUMS)
           bash .github/scan.sh dir release
           echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}:$version" >> "$GITHUB_ENV"

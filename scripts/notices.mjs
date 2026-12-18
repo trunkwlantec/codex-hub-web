@@ -2,7 +2,7 @@
 import { readFileSync, readdirSync, writeFileSync } from "node:fs";
 const {packages} = JSON.parse(readFileSync("package-lock.json","utf8"));
 const lines = ["# Third-party notices", "",
-  "AI Hub Web is independent of OpenAI. Codex Desktop, Windows, Node.js, Docker and the .NET runtime are installed separately.",
+  "Codex Hub is independent of OpenAI. Codex Desktop, Windows, Node.js, Docker and the .NET runtime are installed separately.",
   "This list covers application runtime dependencies. Copyright and license notices are retained in distributed packages. The pinned npm links provide corresponding package sources, including unmodified web-push under MPL-2.0. Build tools and optional deployment services remain subject to their own terms.",
   "", "Package | Version | License | Source", "---|---|---|---"];
 const notices = new Map();

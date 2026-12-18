@@ -101,6 +101,14 @@ test("Desktop tools own the entire web conversation across restart and a lost se
   assert.match(hub.error,/初始化专用控制会话/);
   const controller=getSetting("controller");
   assert(controller && controller!==seed);
+  // A restart can leave only the marker recorded. Recover the same controller across name changes.
+  for (const product of ["Codex Web", "AI Hub Web", "Codex Hub"]) {
+    db.prepare("DELETE FROM settings WHERE key=?").run("controller");
+    threads.get(controller)!.title = product + " 控制 · " + getSetting("controller-marker")!.slice(0,8);
+    const reconnect = new Desktop(async () => [file]);
+    await assert.rejects(reconnect.connect(), /初始化专用控制会话/);
+    assert.equal(getSetting("controller"), controller);
+  }
   await hub.sync(true);
   assert(hub.online,hub.error);
   assert(!hub.threads.some(x=>x.id===controller));

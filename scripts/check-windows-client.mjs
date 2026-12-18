@@ -98,8 +98,8 @@ try {
   child = startClient();
   child.stdout.on("data", s => { log += s; }); child.stderr.on("data", s => { log += s; });
   const device = await waitFor(() => site.store.devices(owner.id).find(d => site.relay.peers.get(d.id)?.tools.codex?.online), "Windows enrollment");
-  assert.match(log, /AI Hub Client · 接入服务/);
-  assert.match(log, /AI Hub Client\.exe/);
+  assert.match(log, /Codex Hub Client · 接入服务/);
+  assert.match(log, /Codex Hub Client\.exe/);
   await waitFor(() => log.includes("正在连接聚合服务 " + origin) && log.includes("聚合服务已连接") && log.includes("本机 Codex 已就绪"), "connector status output");
   const bind = path.join(data, "device.json");
   const installed = JSON.parse(await readFile(path.join(folder, "app/package.json"), "utf8"));

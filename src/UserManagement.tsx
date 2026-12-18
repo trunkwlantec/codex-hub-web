@@ -171,7 +171,7 @@ export function UserManagement({
         <div className="adminBarInner">
           <div className="adminBrand">
             <img src="/mark.svg?v=3" alt="" width="31" height="31" />
-            <strong>AI Hub Web</strong>
+            <strong>Codex Hub</strong>
             <span className="adminBrandSep">/</span>
             <span>{tr("管理后台")}</span>
           </div>

@@ -33,7 +33,7 @@ test("Codex sharing validates recipients and isolates reads, assets and revocati
   let archivedAvailable = false;
   let finishSlow: (() => void) | undefined;
   const agent = connectDevice({ ...binding, origin }, { codex: {
-    status: () => ({ online: true, error: "", lastSync: Date.now(), revision: 1, tools: ["web_codex_shares"] }),
+    status: () => ({ online: true, error: "", lastSync: Date.now(), revision: 1, tools: ["web_codex_shares", "web_send_while_running"] }),
     async request({ path, method }, transfer) {
       requests.push(path);
       if (path === root) return Response.json({ title: "Shared work" });
@@ -97,6 +97,7 @@ test("Codex sharing validates recipients and isolates reads, assets and revocati
   assert.deepEqual((await request(bob, inbox)).json().shares, [{ id: grant, title: "Shared work", ownerName: "Alice", role: "read" }]);
   assert.deepEqual((await request(stranger, inbox)).json().shares, []);
   assert.deepEqual((await request(bob, "/api/devices")).json().devices, []);
+  assert.equal((await request(bob, suffix + "access")).json().canSendWhileRunning, false);
   assert.equal((await request(stranger, suffix + "history")).statusCode, 404);
   assert.equal((await request(bob, "/api/devices/" + binding.id + "/tools/codex/threads/" + thread)).statusCode, 404);
   assert.equal((await request(bob, suffix + "history", { action: "send" })).statusCode, 404);
@@ -122,7 +123,7 @@ test("Codex sharing validates recipients and isolates reads, assets and revocati
   assert.equal((await request(owner, manage + "/" + second.json().id + "/role", changeRole)).statusCode, 200);
   assert.equal((await request(bob, suffix + "access")).json().canOperate, true);
   const attention = await request(bob, suffix + "access?checkInput=1");
-  assert.deepEqual(attention.json(), { role: "operate", canOperate: true, attention: "input" });
+  assert.deepEqual(attention.json(), { role: "operate", canOperate: true, canSendWhileRunning: true, attention: "input" });
   assert.equal((await request(stranger, suffix + "access?checkInput=1")).statusCode, 404);
   const form = new FormData();
   form.set("file", new Blob(["example"]), "example.txt");

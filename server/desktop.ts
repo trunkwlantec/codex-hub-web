@@ -154,15 +154,17 @@ export class Desktop {
           }
         } else {
           const key = marker || randomUUID();
-          const title = "AI Hub Web 控制 · " + key.slice(0, 8);
+          const title = "Codex Hub 控制 · " + key.slice(0, 8);
           let created: string | undefined;
           if (marker) {
+            const suffix = key.slice(0, 8);
+            const titles = [title, "Codex Web 控制 · " + suffix, "AI Hub Web 控制 · " + suffix];
             const list = await this.invoke("list_threads", { limit: 50 });
             for (const t of [
               ...(list.threads || []),
               ...(list.pinnedThreads || []),
             ])
-              if (t.title === title && (await this.owned(t.id, key))) {
+              if (titles.includes(t.title) && (await this.owned(t.id, key))) {
                 created = t.id;
                 break;
               }
@@ -177,7 +179,7 @@ export class Desktop {
               title,
               target: { type: "projectless" },
               prompt:
-                "这是 AI Hub Web 的本机控制会话。管理标识 " +
+                "这是 Codex Hub 的本机控制会话。管理标识 " +
                 key +
                 "。仅回复“已就绪”，无需调用工具。",
             });

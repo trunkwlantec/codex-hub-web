@@ -45,30 +45,30 @@ export function ManageAgentShare({ device, name, tool, close }: { device: string
     await run(async () => {
       await api(path + queryTool, { username: username.trim(), access: "workbench" });
       setData(await api(path + queryTool));
-      setUsername(""); setMessage(tr("已授予完整工作台权限"));
+      setUsername(""); setMessage(tr("已共享此 Codex"));
     });
   }
-  return <Modal title={tr("共享智能体")} className="portalModal agentShareDialog" close={() => { if (!busy) close(); }}>
+  return <Modal title={tr("共享 Codex")} className="portalModal agentShareDialog" close={() => { if (!busy) close(); }}>
     <p className="muted"><strong>{name} · {toolLabels[tool]}</strong></p>
-    <p className="agentShareScope" role="note"><strong>{tr("完整权限 · 仅限可信账号")}</strong><br />{tr("接收者可查看所有会话、访问附件、发送指令和管理会话，可能修改主机文件。只需查看时，请单独共享只读会话。")}</p>
+    <p className="agentShareScope" role="note"><strong>{tr("完整权限 · 仅限可信账号")}</strong><br />{tr("接收者可以查看和管理此 Codex 的所有会话、访问附件和发送指令。这些操作可能修改主机文件。若只需查看，请单独共享一条只读会话。")}</p>
     {error && <p role="alert">{error}</p>}
     {message && <p role="status">{message}</p>}
     {!data && !error && <p className="muted">{tr("正在读取共享权限…")}</p>}
     {data &&
       <form className="portalForm" onSubmit={grant}>
         <label>{tr("接收者账号")}<input value={username} onChange={e => setUsername(e.target.value)} maxLength={48} disabled={busy} required /></label>
-        <button className="portalButton" disabled={busy || !username.trim()}>{tr("共享整个智能体")}</button>
+        <button className="portalButton" disabled={busy || !username.trim()}>{tr("共享某个 Codex")}</button>
       </form>}
     <h3>{tr("已授权的接收者")}</h3>
     {data?.grants.length ? <ul className="codexShareRows">{data.grants.map(row => <li key={row.id}>
-      <div><strong>{row.name}</strong><small>{row.project === fullAgentScope ? tr("完整工作台权限") : tr("旧共享 · ") + row.label + " · " + tr(shareRoleLabel[row.role])}</small></div>
+      <div><strong>{row.name}</strong><small>{row.project === fullAgentScope ? tr("此 Codex 的完整权限") : tr("旧共享 · ") + row.label + " · " + tr(shareRoleLabel[row.role])}</small></div>
       <div className="codexShareRowActions">
         {row.project !== fullAgentScope && <button type="button" disabled={busy} onClick={() => setUsername(row.name)}>{tr("重新授权")}</button>}
         <button type="button" disabled={busy} onClick={() => setPending(row)}>{tr("取消共享")}</button>
       </div>
     </li>)}</ul> : data && <p className="muted">{tr("暂无接收者")}</p>}
     {pending && <div className="agentShareConfirm">
-      <p>{tr("取消将「{0}」共享给 {1}？", pending.label, pending.name)}</p>
+      <p>{tr("取消将「{0}」共享给 {1}？", pending.project === fullAgentScope ? name : pending.label, pending.name)}</p>
       <button className="plainButton" disabled={busy} onClick={() => setPending(undefined)}>{tr("保留共享")}</button>
       <button className="portalButton danger" disabled={busy} onClick={() => void run(async () => {
         await api(path + "/grants/" + pending.id + "/revoke" + queryTool, {});
@@ -107,7 +107,7 @@ export function SharedAgentPanel({ account, grants, grantId, thread, select }: {
       }).catch(e => { if (!life.signal.aborted) setProjectError(errorText(e)); });
     return () => life.abort();
   }, [base, canCreate, create, thread, whole]);
-  if (!grant) return <div className="codexSharedPane"><section className="codexSharedList"><p role="status">{tr("智能体共享已取消或不存在。")}</p></section></div>;
+  if (!grant) return <div className="codexSharedPane"><section className="codexSharedList"><p role="status">{tr("此 Codex 共享已取消或不存在。")}</p></section></div>;
   if (thread) return <SharedCodexConversation key={base + thread} id={thread} account={account} back={() => select(grant.id)}
     agent={{ role: grant.role, canOperate: grant.canOperate, checkThreadAccess: whole,
       base: base + "thread/" + encodeURIComponent(thread) + "/" }} />;

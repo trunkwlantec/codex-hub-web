@@ -23,7 +23,7 @@ RUN mkdir /data && chown node:node /data
 COPY --from=build /app/package.json /app/LICENSE /app/NOTICE /app/THIRD_PARTY_NOTICES.md ./
 COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
-COPY --from=build /app/release/ai-hub-client-windows-*.zip ./release/
+COPY --from=build /app/release/codex-hub-client-windows-*.zip ./release/
 COPY --from=build /app/scripts/workbench-state.mjs ./scripts/
 COPY --from=build /app/gateway ./gateway
 COPY --from=build /app/shared ./shared

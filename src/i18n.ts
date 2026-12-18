@@ -16,8 +16,8 @@ export const locale = () => language;
 function apply(next: Language) {
   if (typeof document !== "undefined") {
     document.documentElement.lang = next;
-    if (document.title.startsWith("AI Hub Web · "))
-      document.title = next === "en" ? "AI Hub Web · Workspace" : "AI Hub Web · 工作台";
+    if (document.title.startsWith("Codex Hub · "))
+      document.title = next === "en" ? "Codex Hub · Workspace" : "Codex Hub · 工作台";
   }
   if (language === next) return;
   language = next;
