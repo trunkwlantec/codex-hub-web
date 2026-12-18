@@ -35,9 +35,9 @@ namespace AiHub {
         }
 
         static readonly Dictionary<string,string> Messages = new Dictionary<string,string>(StringComparer.Ordinal) {
-            { "绑定时填写 HTTPS 地址", "Enter the HTTPS address when pairing" },
+            { "绑定时填写服务端地址", "Enter the server address when pairing" },
             { "填写自建站地址和一次性接入码", "Enter your server address and one-time code" },
-            { "服务端地址（https://…）", "Server address (https://…)" },
+            { "服务端地址（HTTP / HTTPS）", "Server address (HTTP / HTTPS)" },
             { "接入窗口已打开，请在原窗口管理连接。", "The connector is already open. Manage your connection in its window." },
             { "[接入码已隐藏]", "[Pairing code hidden]" },
             { "Bearer [已隐藏]", "Bearer [hidden]" },
@@ -62,6 +62,8 @@ namespace AiHub {
             { "错误详情", "Error details" },
             { " 图标", " icon" },
             { "连接状态", "Connection" },
+            { "HTTP 明文传输接入码和会话，请仅在可信网络使用。", "HTTP sends codes and chats in plain text. Use a trusted network." },
+            { "请填写 HTTP 或 HTTPS 服务端地址，不含路径或凭据。HTTP 默认仅限本机和局域网 IP。", "Enter an HTTP or HTTPS origin without a path or credentials. HTTP defaults to loopback and private IPs only." },
             { "服务端地址", "Server address" },
             { "正在读取", "Loading…" },
             { "重试读取", "Retry" },

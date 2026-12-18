@@ -41,10 +41,11 @@ export class Relay {
   wss = new WebSocketServer({ noServer: true, ...wsOptions });
   heartbeat: NodeJS.Timeout;
   directory: string;
-  constructor(app: FastifyInstance, store: Store, directory: string) {
+  constructor(app: FastifyInstance, store: Store, directory: string, acceptsPeer: (address?: string) => boolean) {
     this.directory=directory;
     this.store = store;
     app.server.on("upgrade", (req, socket, head) => {
+      if (!acceptsPeer(req.socket.remoteAddress)) return socket.destroy();
       if ((req.url !== "/connect" && req.url !== "/connect/app-server") || req.headers.origin) return socket.destroy();
       const token = /^Bearer ([0-9a-f]{64})$/.exec(
         req.headers.authorization || "",

@@ -1,0 +1,18 @@
+services:
+  portal:
+    build: .
+    restart: unless-stopped
+    environment:
+      PORTAL_ORIGIN: "http://${PORTAL_HTTP_HOST:-${PORTAL_HTTP_IP:?Set PORTAL_HTTP_IP in .env}}:${PORTAL_HTTP_PORT:-8080}"
+      PORTAL_ALLOW_PUBLIC_HTTP: "${PORTAL_ALLOW_PUBLIC_HTTP:-0}"
+    ports:
+      - "${PORTAL_HTTP_IP:?Set PORTAL_HTTP_IP in .env}:${PORTAL_HTTP_PORT:-8080}:8080"
+    volumes:
+      - portal_data:/data
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8080/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 4s
+      retries: 3
+volumes:
+  portal_data:

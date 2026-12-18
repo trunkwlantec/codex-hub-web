@@ -1,4 +1,5 @@
 {
+  "HTTP 未加密，密码和会话可能被读取。仅在可信网络登录，建议使用 HTTPS。": "HTTP sends passwords and chats in plain text. Sign in only on a trusted network. HTTPS is recommended.",
   "归档列表已变化，请重新打开": "The archive changed. Reopen it to refresh.",
   "已归档会话": "Archived chats",
   "正在读取归档会话…": "Loading archived chats…",

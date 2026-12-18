@@ -13,6 +13,8 @@ for (const shell of ["powershell.exe", "pwsh.exe"]) {
       const root = await mkdtemp(join(tmpdir(), "codexweb-binding-"));
       t.after(() => rm(root, { recursive: true, force: true }));
       await mkdir(join(root, "scripts"));
+      await mkdir(join(root, "shared"));
+      await copyFile(new URL("../shared/portal-origin.ts", import.meta.url), join(root, "shared/portal-origin.ts"));
       await writeFile(join(root, "portal-origin.txt"), "https://portal.example.test\n");
       await copyFile(
         new URL("../scripts/connect.ps1", import.meta.url),
@@ -26,9 +28,10 @@ function Submit-Form([string]$Code, [bool]$Rebind = $false, [string]$Tool = 'cod
     [Console]::SetIn([IO.StringReader]::new($json))
     & ./scripts/connect.ps1 -Tool $Tool
 }
+$expectedOrigin = 'https://portal.example.test'
 function Invoke-RestMethod {
     param($Method,$Uri,$ContentType,$Body,$MaximumRedirection,$Headers)
-    if ($Uri -ne 'https://portal.example.test/api/enroll') { throw 'Unexpected enrollment destination' }
+    if ($Uri -ne "$expectedOrigin/api/enroll") { throw 'Unexpected enrollment destination' }
     $payload = [Text.Encoding]::UTF8.GetString($Body) | ConvertFrom-Json
     if ($payload.code -eq 'expired-code') {
         $problem = [System.Management.Automation.ErrorRecord]::new(
@@ -37,7 +40,8 @@ function Invoke-RestMethod {
         throw $problem
     }
     if ($payload.name -ne [Environment]::MachineName -or $payload.code -ne 'mock-code' -or $payload.tool -ne $Tool) { throw 'Unexpected enrollment payload' }
-    if ($attempt -eq 2 -and $Headers.Authorization -ne ('Bearer ' + 'a'*64)) { throw 'Previous device credential missing' }
+    if ($expectedOrigin -like 'http:*' -and $Headers.Authorization) { throw 'Cross-origin credential reuse' }
+    if ($expectedOrigin -like 'https:*' -and $attempt -eq 2 -and $Headers.Authorization -ne ('Bearer ' + 'a'*64)) { throw 'Previous device credential missing' }
     @{ id = [guid]::NewGuid().ToString(); token = 'a' * 64 }
 }
 $binding = Join-Path $env:CODEX_WEB_DATA 'device.json'
@@ -79,10 +83,20 @@ try { Submit-Form 'mock-code' $true 'codex' 'http://remote.example.test'; throw 
 catch { if ($_.Exception.Message -notmatch 'HTTPS') { throw } }
 Submit-Form 'mock-code' $true 'codex' 'https://portal.example.test'
 if ((Get-Content -Raw -LiteralPath $binding | ConvertFrom-Json).origin -ne 'https://portal.example.test') { throw 'Generic binding failed' }
+$expectedOrigin = 'http://192.168.1.100:8080'
+Submit-Form 'mock-code' $true 'codex' $expectedOrigin
+if ((Get-Content -Raw -LiteralPath $binding | ConvertFrom-Json).origin -ne $expectedOrigin) { throw 'LAN pairing failed' }
+$env:PORTAL_ALLOW_PUBLIC_HTTP = '1'
+$expectedOrigin = 'http://remote.example.test'
+Submit-Form 'mock-code' $true 'codex' $expectedOrigin
+$env:PORTAL_ALLOW_PUBLIC_HTTP = '0'
+try { Submit-Form ''; throw 'Public HTTP reconnect allowed after opt-out' }
+catch { if ($_.Exception.Message -notmatch 'HTTPS') { throw } }
 `;
       await writeFile(join(root, "check.ps1"), check);
       const env: NodeJS.ProcessEnv = {
         ...process.env,
+        PORTAL_ALLOW_PUBLIC_HTTP: "0",
         CODEX_WEB_DATA: join(root, "data"),
       };
       // Let each PowerShell edition initialize its compatible system modules.

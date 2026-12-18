@@ -67,6 +67,15 @@
   gap: 16px;
   margin: 20px 0 0;
 }
+.portalForm .httpWarning {
+  margin: 0;
+  padding: 10px 12px;
+  color: #85410c;
+  background: #fff5e4;
+  border-radius: 8px;
+  font-size: 13px;
+  line-height: 1.5;
+}
 .portalForm label {
   display: grid;
   gap: 7px;

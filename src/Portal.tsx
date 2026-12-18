@@ -98,6 +98,11 @@ function Credentials({
         }
       }}
     >
+      {location.protocol === "http:" && !window.isSecureContext && (
+        <p className="httpWarning" role="note">
+          {tr("HTTP 未加密，密码和会话可能被读取。仅在可信网络登录，建议使用 HTTPS。")}
+        </p>
+      )}
       <label>
         {tr("账号")}
         <input

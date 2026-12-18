@@ -87,20 +87,7 @@ export function send(ws: WebSocket, frame: Frame) {
   if (ws.readyState !== ws.OPEN) throw Error("Codex 连接已关闭");
   ws.send(JSON.stringify(frame));
 }
-export function gatewayOrigin(input: string) {
-  const url = new URL(input);
-  if (
-    url.username ||
-    url.password ||
-    url.pathname !== "/" ||
-    url.search ||
-    url.hash ||
-    !(url.protocol === "https:" || (url.protocol === "http:" &&
-      ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname)))
-  )
-    throw Error("请输入 HTTPS 服务端地址，仅回环地址可用 HTTP，不能包含路径或凭据");
-  return url.origin;
-}
+export { gatewayOrigin } from "./portal-origin.ts";
 
 // One acknowledged chunk in flight per direction bounds memory independently of file size.
 export class Transfer {

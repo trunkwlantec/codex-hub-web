@@ -44,12 +44,15 @@ try {
     $Server = if ($saved -and !$form.rebind) { [string]$saved.origin }
         elseif ($package) { $package }
         else { ([string]$form.origin).Trim() }
-    $uri = $null
-    if (![uri]::TryCreate($Server, [UriKind]::Absolute, [ref]$uri) -or !$uri.Host -or $uri.UserInfo -or $uri.Query -or $uri.Fragment -or $uri.AbsolutePath -ne '/' -or
-        ($uri.Scheme -ne 'https' -and !($uri.Scheme -eq 'http' -and $uri.Host -in @('127.0.0.1','localhost','[::1]')))) {
-        throw '请填写 HTTPS 服务端地址，不含路径、账号或密码。HTTP 仅限本机测试。'
-    }
-    $Server = $uri.GetLeftPart([UriPartial]::Authority)
+    # Validate with the same URL parser and policy as the WebSocket bridge, before sending a code.
+    $env:CODEX_HUB_PAIR_ORIGIN = $Server
+    try {
+        $Server = & $node @envFileArgs --input-type=module -e "import { gatewayOrigin } from './shared/portal-origin.ts'; try { console.log(gatewayOrigin(process.env.CODEX_HUB_PAIR_ORIGIN)) } catch { process.exit(1) }"
+        if ($LASTEXITCODE -ne 0 -or !$Server) {
+            throw '请填写 HTTP 或 HTTPS 服务端地址，不含路径或凭据。HTTP 默认仅限本机和局域网 IP。'
+        }
+        $Server = $Server.Trim()
+    } finally { Remove-Item Env:CODEX_HUB_PAIR_ORIGIN -ErrorAction SilentlyContinue }
     if ($saved -and !$form.rebind) {
         $launch | ConvertTo-Json -Compress
         return

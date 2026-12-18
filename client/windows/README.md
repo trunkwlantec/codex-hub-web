@@ -7,7 +7,7 @@ Install Node.js 24 or later and sign into Codex Desktop. Extract the entire ZIP 
 The client and portal default to Chinese. Select **English** in the client’s upper-right corner and on the web sign-in page or in Settings. Your choices are saved separately.
 
 1. In your own Codex Hub portal, sign in as a regular user. Select Settings → Add Codex to generate a one-time pairing code.
-2. Run Codex Hub Client.exe. Choose Pair & connect. Check the destination. For the generic build enter your server's HTTPS origin and the code. A download from the portal already has its origin.
+2. Run Codex Hub Client.exe. Choose Pair & connect. Check the destination. For the generic build enter your server's HTTPS or trusted LAN HTTP origin and the code. A download from the portal already has its origin.
 3. Minimize to stay online. Closing the window disconnects this host. Reopen the app and choose Connect to reconnect. Select Rebind only to change the binding.
 
 Only pair with a server you trust. Its operators can relay messages and access files under your Windows account's permissions. Never send device.json, logs or a pairing code to support. This build is unsigned. Verify the release SHA-256 before running it.
@@ -21,8 +21,14 @@ Only pair with a server you trust. Its operators can relay messages and access f
 接入端和网页默认使用中文。接入端右上角、网页登录页和设置菜单均可切换语言，两个界面分别保存偏好。
 
 1. 用普通账号打开自建站，选择「设置 → 添加Codex」，生成 10 分钟内有效的一次性接入码。
-2. 双击 Codex Hub Client.exe，选择「绑定并连接」。通用包填写自己的 HTTPS 地址和接入码，从自建站下载的包只需填写接入码。请核对服务地址。
+2. 双击 Codex Hub Client.exe，选择「绑定并连接」。通用包填写 HTTPS 或可信局域网 HTTP 地址和接入码，从自建站下载的包只需填写接入码。请核对服务地址。
 3. 最小化可保持连接，关闭窗口即断开。下次启动选择「开始连接」，换站才需要「重新绑定」。升级时退出旧进程，用同一 Windows 账号运行新版。
 4. 开源版沿用原有的数据目录 %LOCALAPPDATA%\AIHubWebOSS，升级时请保留该目录。请勿公开其中的凭据、日志和附件。解绑请在网页端操作。
 
 仅连接可信服务器。共享某个 Codex 后，接收者可以发送指令，可能修改这台主机上的文件。异步提问通过普通会话消息回复，部分原生确认仍需要桌面操作。
+
+### HTTP / HTTPS
+
+Prefer HTTPS. HTTP exposes credentials, chats and files. Only loopback, private IPv4 and IPv6 ULA addresses work over HTTP by default. For example, enter `http://192.168.1.100:8080` without a path. Public HTTP requires `PORTAL_ALLOW_PUBLIC_HTTP=1` on both the server and in the client's `app/.env`. Restart after changing the setting.
+
+建议使用 HTTPS。HTTP 会明文传输凭据、会话和文件，默认仅支持回环地址、私有 IPv4 和 IPv6 ULA 地址。示例为 `http://192.168.1.100:8080`，不带路径。公网 HTTP 需要在服务端和接入端的 `app/.env` 分别设置 `PORTAL_ALLOW_PUBLIC_HTTP=1`，改完后重启。

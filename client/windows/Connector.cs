@@ -446,7 +446,7 @@ namespace AiHub {
                 Status.Text = status;
                 Status.ForeColor = color;
                 Status.BackColor = background;
-                string address = String.IsNullOrEmpty(Origin) ? Language.T(Loaded ? "绑定时填写 HTTPS 地址" : "正在读取") : Origin;
+                string address = String.IsNullOrEmpty(Origin) ? Language.T(Loaded ? "绑定时填写服务端地址" : "正在读取") : Origin;
                 if (Detail.Text != detail) {
                     Detail.Text = detail;
                     textTooltip.SetToolTip(Detail,detail);
@@ -614,7 +614,7 @@ namespace AiHub {
                     Bounds = new Rectangle(24,131,428,32), Font = new Font("Segoe UI",11), MaxLength = 512
                 }) {
                     if (generic) {
-                        var serverLabel = TextLabel(Language.T("服务端地址（https://…）"),10,true);
+                        var serverLabel = TextLabel(Language.T("服务端地址（HTTP / HTTPS）"),10,true);
                         serverLabel.Location = new Point(24,102);
                         dialog.Controls.AddRange(new Control[] { serverLabel, address });
                     }
@@ -643,7 +643,8 @@ namespace AiHub {
                     field.Controls.AddRange(new Control[] { input, paste });
                     var help = TextLabel(Language.T("从网页的「添加Codex」复制一次性接入码。"),9);
                     help.Location = new Point(24,190 + extra);
-                    help.ForeColor = Muted;
+                    help.Name = "pairingHint";
+                    string hint = help.Text;
 
                     var footer = new Panel { Name = "pairingFooter", Bounds = new Rectangle(0,215 + extra,476,55), BackColor = Canvas };
                     var submit = new ActionButton(Language.T("绑定并连接"),Teal) {
@@ -655,10 +656,14 @@ namespace AiHub {
                     footer.Controls.AddRange(new Control[] { cancel, submit });
                     dialog.Controls.AddRange(new Control[] { header, label, field, help, footer });
                     EventHandler validate = delegate {
+                        bool plain = address.Text.Trim().StartsWith("http:",StringComparison.OrdinalIgnoreCase);
+                        help.Text = plain ? Language.T("HTTP 明文传输接入码和会话，请仅在可信网络使用。") : hint;
+                        help.ForeColor = plain ? Color.FromArgb(155,72,8) : Muted;
                         submit.Enabled = !String.IsNullOrWhiteSpace(input.Text) && !String.IsNullOrWhiteSpace(address.Text);
                     };
                     input.TextChanged += validate;
                     address.TextChanged += validate;
+                    validate(null, EventArgs.Empty);
                     dialog.AcceptButton = submit;
                     dialog.CancelButton = cancel;
                     dialog.ActiveControl = generic && address.Text.Length == 0 ? address : input;

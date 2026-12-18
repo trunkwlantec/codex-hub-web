@@ -70,6 +70,21 @@ Open **Shared with me** in the top bar to browse chats grouped by sender. Search
 
 Already have a portal account? [Connect your Windows machine](#connect-windows).
 
+### Quick trial on a trusted LAN (HTTP)
+
+Install Docker with Compose and extract the source. In the source directory, set `PORTAL_HTTP_IP=192.168.1.100` in `.env`, replacing the example with the private IPv4 address of the Docker host or VM. The default port is 8080. Override it with `PORTAL_HTTP_PORT` if needed.
+
+~~~sh
+docker compose -f compose.http.yaml up -d --build
+docker compose -f compose.http.yaml exec portal npm run user:add -- admin --admin
+~~~
+
+Run the second command only on first setup. Visit `http://192.168.1.100:8080`, create a regular user, sign in as that user and [connect Windows](#connect-windows). Use the same address in the generic client. No domain or certificate is required.
+
+**HTTP exposes passwords, codes, device credentials, chats and files in plain text.** Restrict access at the firewall and do not forward this port to the internet. Background Web Push needs HTTPS on a LAN. Public HTTP is disabled by default and requires [explicit configuration on both ends](docs/deployment.md#optional-http-for-trusted-networks).
+
+### Production deployment (HTTPS recommended)
+
 Choose one deployment option, then one remote access method. The startup commands below work for both.
 
 ### Option 1 — Docker Desktop on Windows
@@ -143,7 +158,7 @@ The portal and client default to Chinese. Select **English** on the sign-in page
 
 1. Install Node.js 24 or later. Sign in to Codex Desktop and keep it running.
 2. On the portal, select **Settings → Add Codex**. Download the Windows ZIP and copy a one-time pairing code. The code expires in 10 minutes.
-3. Extract the entire ZIP, then open **Codex Hub Client.exe → Pair & connect**. Verify the address and enter the code. The generic release ZIP also asks for your portal’s HTTPS address. A ZIP downloaded from your portal already includes it.
+3. Extract the entire ZIP, then open **Codex Hub Client.exe → Pair & connect**. Verify the address and enter the code. The generic release ZIP also asks for your portal’s HTTPS or trusted LAN HTTP address. A ZIP downloaded from your portal already includes it.
 4. Once the client says **Online**, open the new host tab in the browser. Repeat with a fresh code for each additional machine.
 
 ![Codex Hub Client in English, connected to a sample portal on Windows](docs/screenshots/client.en.png)

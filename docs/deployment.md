@@ -1,5 +1,13 @@
 # Self-hosting Codex Hub
 
+## Optional HTTP for trusted networks
+
+Use `docker compose -f compose.http.yaml` instead of the HTTPS stack. Set `PORTAL_HTTP_IP` to a private IPv4 address assigned to the Docker host and optionally set `PORTAL_HTTP_PORT` (default 8080). Use that exact origin in both browsers and clients. Only allow trusted sources at the firewall. The standalone file uses the same volume name. Stop the previous stack without removing volumes before switching. Re-pair clients when changing the origin.
+
+Default HTTP destinations are loopback, RFC 1918 IPv4 addresses and IPv6 ULA literals. Names, including LAN DNS names, require HTTPS by default. The portal checks direct peer addresses for HTTP and WebSocket requests. Proxies and NAT can hide a public peer. Never expose the LAN listener through port forwarding. For source installations set `PORTAL_HOST` to the private IP and `PORTAL_ORIGIN` to the complete URL.
+
+**Unsafe exception for public HTTP.** Only for isolated testing, configure `PORTAL_ALLOW_PUBLIC_HTTP=1` on the portal and independently in each Windows client's `app/.env` next to `portal-origin.txt`. With the HTTP Compose file, keep `PORTAL_HTTP_IP` as the host interface and set `PORTAL_HTTP_HOST` to the advertised IP or hostname without a port if different. Recreate the portal and restart the client. Remove both flags and restart to disable this exception. These settings expose credentials and conversations in cleartext. Use HTTPS for normal access. Web Push requires a secure browser context.
+
 ## HTTPS with Caddy
 
 For direct HTTPS, use a dedicated hostname and the base `compose.yaml` only. Skip the loopback override in the [quick start](../README.md#start-a-portal). Point DNS at the public address and route TCP ports 80 and 443 to the Docker host. Set `PORTAL_DOMAIN` in `.env` to the hostname alone, then run `docker compose up -d --build`. On a new deployment, create the administrator with `docker compose exec portal npm run user:add -- admin --admin`. Keep the Compose project name stable across upgrades so Docker reuses the same named volumes. Caddy handles public TLS. Only Caddy publishes host ports. The portal's /healthz route returns a JSON status.

@@ -123,7 +123,7 @@ export async function imagePreview(id: string, thread?: string) {
   if (typeof file !== "string") throw unavailable();
   let canonical: string;
   if (output) {
-    canonical = await outputImagePath(String(output.thread), String(output.root), file).catch(() => {
+    canonical = await outputImagePath(String(output.thread), String(output.root), file, true).catch(() => {
       throw unavailable();
     });
   } else {
@@ -305,11 +305,14 @@ async function checked(root: string, file: string) {
 }
 // Codex Desktop puts screenshots outside the project. Only allow this thread's
 // dated visualization folder, and verify the same boundary again at read time.
-async function outputImagePath(thread: string, root: string, file: string) {
+async function outputImagePath(thread: string, root: string, file: string, stored = false) {
   if (!images.has(path.extname(file).slice(1).toLowerCase()) ||
       /^(?:\\\\|\/\/)/.test(file) || file.replace(/^[a-z]:[\\/]/i, "").includes(":"))
     throw problem("图片预览不可用", 404);
-  const home = path.resolve(process.env.CODEX_HOME || path.join(homedir(), ".codex"));
+  // Stored previews use canonical paths. Resolve the Windows short-name roots
+  // again at read time so comparisons still enforce the original boundaries.
+  const profile = path.resolve(process.env.CODEX_HOME || path.join(homedir(), ".codex"));
+  const home = stored ? await realpath(profile).catch(() => profile) : profile;
   const relative = path.relative(home, file);
   const parts = relative.split(path.sep);
   if (uuid(thread) && parts[0] === "visualizations" && parts[4] === thread &&
@@ -320,7 +323,7 @@ async function outputImagePath(thread: string, root: string, file: string) {
     return actual;
   }
   if (inside(home, file)) throw problem("图片预览不可用", 404);
-  return (await checked(root, file)).actual;
+  return (await checked(stored && root ? await realpath(root) : root, file)).actual;
 }
 
 export async function outputs(thread: string, root: string, text: string) {

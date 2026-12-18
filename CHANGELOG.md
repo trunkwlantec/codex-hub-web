@@ -2,6 +2,8 @@
 
 ## 0.8.3
 
+- Added optional HTTP pairing for trusted LAN IPs with a standalone Compose file and plaintext warnings. Public HTTP requires explicit opt-in on both ends. HTTPS remains the default.
+
 - Fixed missing images in Codex replies, including earlier conversations. Select an image to open the original.
 - The Windows client checks each preview against the project or the current chat’s visualization folder. External image URLs display as text.
 - Upgrade both the portal and the Windows client, then reload the chat. Existing pairings still work.

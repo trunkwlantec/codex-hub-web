@@ -1,9 +1,13 @@
+import { gatewayOrigin, isLoopback } from "../shared/portal-origin.ts";
 import { portal } from "./app.ts";
 import { tunnelListeners } from "./tunnel.ts";
-const origin = process.env.PORTAL_ORIGIN || "http://127.0.0.1:8080";
+const origin = gatewayOrigin(process.env.PORTAL_ORIGIN || "http://127.0.0.1:8080");
 const host = process.env.PORTAL_HOST || "127.0.0.1";
-if (new URL(origin).protocol === "http:" && !["localhost","127.0.0.1","::1"].includes(host))
-  throw Error("HTTP development servers must listen on loopback.");
+if (origin.startsWith("http:")) {
+  if (isLoopback(new URL(origin).hostname) && !isLoopback(host))
+    throw Error("Loopback HTTP portals must listen on loopback.");
+  console.warn("HTTP uses plaintext for passwords, pairing codes and chats. Use HTTPS for production.");
+}
 const { app } = await portal({
   directory: process.env.PORTAL_DATA || ".data",
   origin,

@@ -70,6 +70,21 @@
 
 已有站点和普通账号？可直接[接入 Windows](#接入-windows)。
 
+### 可信局域网快速试用（HTTP）
+
+安装 Docker Desktop（Linux 容器模式）或 Linux Docker Engine 和 Compose，解压源码。在源码根目录的 `.env` 中写入 `PORTAL_HTTP_IP=192.168.1.100`，请替换成运行 Docker 的主机或虚拟机实际的局域网 IPv4 地址。端口默认 8080，可用 `PORTAL_HTTP_PORT` 修改。
+
+~~~sh
+docker compose -f compose.http.yaml up -d --build
+docker compose -f compose.http.yaml exec portal npm run user:add -- admin --admin
+~~~
+
+首次部署时执行第二条命令创建管理员。打开 `http://192.168.1.100:8080`，创建普通账号，然后使用普通账号登录并[接入 Windows](#接入-windows)。通用接入包填写同一地址，站内下载的包会自动预填。仅在可信网络开放防火墙端口，不要做公网端口映射。局域网模式无需域名和证书。
+
+**HTTP 会明文传输密码、接入码、设备凭据、消息和文件。** 局域网 HTTP 不支持浏览器后台推送。默认仅允许回环、私有 IPv4 和 IPv6 ULA 地址。公网 IP 或域名建议使用 HTTPS。若确需临时测试公网 HTTP，需在服务端 `.env` 和 Windows 接入包的 `app/.env` 中分别设置 `PORTAL_ALLOW_PUBLIC_HTTP=1`。对外地址不同于绑定 IP 时，在服务端另设 `PORTAL_HTTP_HOST`（不带端口）。重新运行第一条命令并重启接入端，测试后移除开关并重启。
+
+### 正式部署（推荐 HTTPS）
+
 先选一种部署方式，再选一种外出访问方式，最后按下方步骤启动服务。
 
 ### 方式一：在 Windows 上用 Docker Desktop
@@ -143,7 +158,7 @@ docker compose exec portal npm run user:add -- admin --admin
 
 1. 在 Windows 上安装 Node.js 24 或更高版本，登录并保持 Codex 桌面版运行。
 2. 在网页打开 **设置 → 添加Codex**，下载 Windows 接入包，复制一次性接入码。接入码有效期为 10 分钟。
-3. 完整解压 ZIP，双击 **Codex Hub Client.exe**，选择 **绑定并连接**，核对服务地址后输入接入码。通用发布包需要填写自建站的 HTTPS 地址，从站点下载的包已预填。
+3. 完整解压 ZIP，双击 **Codex Hub Client.exe**，选择 **绑定并连接**，核对服务地址后输入接入码。通用发布包需要填写自建站的 HTTPS 或可信局域网 HTTP 地址，从站点下载的包已预填。
 4. 等接入端显示 **在线**，回到网页选择新出现的主机标签。接入下一台主机时请生成新码。
 
 ![Codex Hub Client 通用包首次启动，等待绑定自建站](docs/screenshots/client.png)

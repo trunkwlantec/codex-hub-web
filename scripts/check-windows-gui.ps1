@@ -116,7 +116,11 @@ function Test-Connector {
             if ($env:AI_HUB_GENERIC_TEST) {
                 $serverInput = $dialog.Controls.Find('pairingOrigin',$true)[0]
                 if (!$serverInput.Visible -or $serverInput.Text) { throw 'Expected empty server field' }
+                $hint = $dialog.Controls.Find('pairingHint',$true)[0]
+                $serverInput.Text = 'http://192.168.1.100:8080'
+                if ($hint.Text -notmatch 'HTTP' -or $hint.Right -gt $dialog.ClientSize.Width) { throw 'Missing or clipped HTTP pairing warning' }
                 $serverInput.Text = 'https://example.test'
+                if ($hint.Text -match 'HTTP') { throw 'Stale HTTP pairing warning' }
             }
             $input.Text = 'expired-fixture'
             $dialog.AcceptButton.PerformClick()

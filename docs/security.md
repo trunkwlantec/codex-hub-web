@@ -2,7 +2,8 @@
 
 Codex Hub provides remote access to a Windows user's Codex environment. Use a private, trusted deployment. A portal administrator can reset passwords. A server operator who controls the code or TLS proxy can read traffic and alter downloads.
 
-- Require HTTPS and WSS. Expose only the TLS entry point. Disable caching of authenticated content and downloads at any CDN. Preserve WebSocket upgrades. Restrict traffic with a VPN or an allowlist. Account/password login alone provides no second factor.
+- HTTP is for isolated testing only. Passwords, codes, device tokens, chats and downloads travel in cleartext. Do not forward a LAN port to the internet. A proxy or NAT may conceal the actual peer address. Use host firewall rules and never rely on address checks alone.
+- For production, require HTTPS and WSS. Expose only the TLS entry point. Disable caching of authenticated content and downloads at any CDN. Preserve WebSocket upgrades. Restrict traffic with a VPN or an allowlist. Account/password login alone provides no second factor.
 - Use a dedicated Windows account with the minimum permissions needed for projects. Keep desktop approvals enabled. Review requested file and command access before approval. Never forward the standalone workbench port.
 - Issue separate accounts and unique passwords. Share one thread read-only when practical. Interactive thread access allows messages that may trigger local tools. Sharing a Codex instance can expose other projects, files and future sessions on that instance. Revoke grants promptly.
 - A shared chat can show images linked in Codex replies, including earlier screenshots. Review them before sharing. The Windows client serves raster previews up to 20 MB from the project or the chat’s own visualization folder.

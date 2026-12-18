@@ -7,6 +7,7 @@ import { unzipSync, zipSync } from "fflate";
 import { windowsPackage, clientVersion } from "../shared/client-packages.ts";
 import { lt } from "semver";
 import { fileURLToPath } from "node:url";
+import { isLanAddress, isLoopback } from "../shared/portal-origin.ts";
 import { Relay } from "./relay.ts";
 import { Store, sessionAge, fault, type SessionWriteMode } from "./store.ts";
 import { gatewayOrigin, idPattern } from "../shared/link.ts";
@@ -27,7 +28,15 @@ export async function portal(options: { directory: string; origin: string; pushT
     bodyLimit: 8192,
     exposeHeadRoutes: false,
   });
-  const relay = new Relay(app, store, options.directory);
+  const target = new URL(origin);
+  const lanOnly = !secure && process.env.PORTAL_ALLOW_PUBLIC_HTTP !== "1";
+  // Apply the same boundary before HTTP authentication and WebSocket upgrades.
+  const acceptsPeer = (address?: string) => {
+    if (!lanOnly) return true;
+    const ip = (address || "").replace(/^::ffff:/i, "");
+    return isLoopback(ip) || (isLanAddress(target.hostname) && isLanAddress(ip));
+  };
+  const relay = new Relay(app, store, options.directory, acceptsPeer);
   const push = new PortalPush(store, relay, origin, options.pushTransport);
   const cookieName = secure ? "__Host-portal" : "portal";
   const token = (req: FastifyRequest) =>
@@ -116,6 +125,8 @@ export async function portal(options: { directory: string; origin: string; pushT
         "default-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; form-action 'self'" +
           "; frame-src https:" + (secure ? "" : " http:"),
       );
+    if (req.url !== "/healthz" && !acceptsPeer(req.raw.socket.remoteAddress))
+      throw fault(403, "HTTP 仅允许本机或局域网访问");
     if (req.url.startsWith("/api/")) reply.header("Cache-Control", "no-store");
     if (
       req.method !== "GET" &&

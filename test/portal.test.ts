@@ -125,13 +125,54 @@ test("device versions survive disconnect and update notices follow the reported 
   }
 });
 
-test("only loopback may pair over HTTP", () => {
-  assert.throws(() => gatewayOrigin("http://192.0.2.1:80/"));
-  assert.throws(() => gatewayOrigin("http://localhost.example/"));
+test("LAN HTTP login, origin checks, connector package and pairing stay scoped", async t => {
+  const directory = await mkdtemp(join(tmpdir(), "lan-portal-"));
+  const origin = "http://192.168.1.100:8080";
+  const { app, store } = await portal({ directory, origin });
+  t.after(async () => { await app.close(); await rm(directory, { recursive: true, force: true }); });
+  const password = randomUUID(), name = "tester";
+  await store.createUser(name, password);
+  const login = (from: string, remoteAddress = "192.168.1.3") => app.inject({
+    method: "POST", url: "/api/login", remoteAddress, payload: { name, password },
+    headers: { origin: from, "x-codex-web": "1" }
+  });
+  assert.equal((await login("http://another.example")).statusCode, 403);
+  if (process.env.PORTAL_ALLOW_PUBLIC_HTTP !== "1")
+    assert.equal((await login(origin, "203.0.113.5")).statusCode, 403);
+  const result = await login(origin, "::ffff:192.168.1.3");
+  assert.equal(result.statusCode, 200);
+  const cookie = result.headers["set-cookie"] as string;
+  assert.match(cookie, /^portal=.*HttpOnly; SameSite=Strict/);
+  assert.doesNotMatch(cookie, /; Secure/);
+  const headers = { cookie: cookie.split(";")[0], origin, "x-codex-web": "1" };
+  const code = (await app.inject({ method: "POST", url: "/api/codes", headers, payload: {} })).json().code;
+  const paired = await app.inject({ method: "POST", url: "/api/enroll", remoteAddress: "10.0.0.3",
+    payload: { name: "PC", code, tool: "codex", platform: "win32" } });
+  assert.equal(paired.statusCode, 200);
+  const pkg = await app.inject({ method: "GET", url: "/api/client-package/windows", headers });
+  if (pkg.statusCode === 200) {
+    const { unzipSync } = await import("fflate");
+    assert.equal(Buffer.from(unzipSync(pkg.rawPayload)["app/portal-origin.txt"]).toString().trim(), origin);
+  } else assert.equal(pkg.statusCode, 503);
+});
+
+test("HTTP accepts only loopback and private IPs unless explicitly enabled", () => {
+  for (const ip of ["10.0.0.4", "172.16.0.1", "172.31.255.254", "192.168.1.100", "[fd12::8]", "[fc00::1]", "[::1]", "localhost"]) {
+    const url = "http://" + ip + ":8080";
+    assert.equal(gatewayOrigin(url, false), url);
+  }
+  for (const host of ["192.168.1.1.example.org", "10.evil.test", "172.15.0.1", "172.32.0.1", "192.169.0.1", "[2001:db8::1]", "0.0.0.0", "example.org"]) {
+    assert.throws(() => gatewayOrigin("http://" + host, false));
+  }
+  assert.equal(gatewayOrigin("http://example.org:8080", true), "http://example.org:8080");
+  assert.throws(() => gatewayOrigin("http://user@example.org", true));
+  assert.throws(() => gatewayOrigin("http://example.org/path", true));
+  assert.throws(() => gatewayOrigin("http://192.0.2.1:80/", false));
+  assert.throws(() => gatewayOrigin("http://localhost.example/", false));
   assert.equal(gatewayOrigin("http://127.0.0.1:8080"), "http://127.0.0.1:8080");
   assert.equal(gatewayOrigin("https://portal.example/"), "https://portal.example");
   for (const origin of ["ftp://portal.example/", "http://user@portal.example/",
-    "http://portal.example/path", "http://portal.example/?query=1"]) {
+    "http://portal.example/path", "http://portal.example/?query=1", "http:192.168.1.2", "http://localhost/#"]) {
     assert.throws(() => gatewayOrigin(origin));
   }
 });
