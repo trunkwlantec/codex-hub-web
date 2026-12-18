@@ -1,3 +1,4 @@
+import { tr } from "./i18n.ts";
 import { useEffect, useRef, type MouseEvent, type ReactNode } from "react";
 import { X } from "lucide-react";
 
@@ -45,7 +46,7 @@ export function Modal({
       <section>
         <header>
           <h2>{titleIcon}{title}</h2>
-          <button className="icon" onClick={close} aria-label="关闭">
+          <button className="icon" onClick={close} aria-label={tr("关闭")}>
             <X />
           </button>
         </header>

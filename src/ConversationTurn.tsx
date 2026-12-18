@@ -1,3 +1,4 @@
+import { tr, activityText } from "./i18n.ts";
 import { Fragment, useEffect, useState } from "react";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -34,7 +35,7 @@ function Attachment({ file }: { file: ChatAttachment }) {
         href={preview}
         target="_blank"
         rel="noreferrer"
-        aria-label={"查看原图 " + file.name}
+        aria-label={tr("查看原图 ") + file.name}
       >
         <img
           loading="lazy"
@@ -137,20 +138,20 @@ export function ReplyCopy({ text }: { text: string }) {
   async function copy() {
     try {
       await copyText(text);
-      setState("已复制");
+      setState(tr("已复制"));
     } catch {
-      setState("请选中正文复制");
+      setState(tr("请选中正文复制"));
     }
   }
   return (
     <button
       type="button"
       className="replyCopy"
-      aria-label="复制回复"
-      title="复制回复"
+      aria-label={tr("复制回复")}
+      title={tr("复制回复")}
       onClick={copy}
     >
-      {state === "已复制" ? <Check size={13} /> : <Copy size={13} />}
+      {state === tr("已复制") ? <Check size={13} /> : <Copy size={13} />}
       <span role="status">{state}</span>
     </button>
   );
@@ -214,13 +215,13 @@ function Message({ item }: { item: Item }) {
                 >
                   <Globe size={18} />
                   <span>
-                    <strong>AI Hub Web · 工作台</strong>
+                    <strong>{tr("AI Hub Web · 工作台")}</strong>
                     <small>{location.host}</small>
                   </span>
                   <ExternalLink size={14} />
                 </a>
               ),
-              img: ({ alt }) => <span>{alt || "图片"}</span>,
+              img: ({ alt }) => <span>{alt || tr("图片")}</span>,
               a: ({ node, href, children }) => {
                 const index = node?.properties.dataDownload;
                 const file = typeof index === "string" && item.files[Number(index)];
@@ -249,7 +250,7 @@ function Message({ item }: { item: Item }) {
                   className="tableScroll"
                   tabIndex={0}
                   role="region"
-                  aria-label="表格"
+                  aria-label={tr("表格")}
                 >
                   <table>{children}</table>
                 </div>
@@ -268,7 +269,7 @@ function duration(ms?: number | null) {
   if (ms == null || !Number.isFinite(ms) || ms < 0) return "";
   const seconds = Math.floor(ms / 1000);
   const minutes = Math.floor(seconds / 60);
-  return "用时 " + (minutes ? minutes + "分钟 " : "") + (seconds % 60) + "秒";
+  return tr("用时 ") + (minutes ? minutes + tr("分钟 ") : "") + (seconds % 60) + tr("秒");
 }
 
 function ActivityGroup({
@@ -301,14 +302,14 @@ function ActivityGroup({
                 <details className="workStep" key={i.id}>
                   <summary>
                     <Terminal size={13} />
-                    {i.text}
+                    {activityText(i.text)}
                     <ChevronRight className="disclosure" size={12} />
                   </summary>
                   <pre>{i.detail}</pre>
                 </details>
               ) : (
                 <div className="stepLabel" key={i.id}>
-                  {i.text}
+                  {activityText(i.text)}
                 </div>
               ),
             )}
@@ -358,11 +359,11 @@ function FileChanges({
   const countable =
     net && rows.every((f) => f.added != null && f.removed != null);
   return (
-    <section className="changeCard" aria-label="文件改动">
+    <section className="changeCard" aria-label={tr("文件改动")}>
       <div className="changeHeader">
         <button
           className="changeToggle"
-          aria-label={expanded ? "折叠文件列表" : "展开文件列表"}
+          aria-label={expanded ? tr("折叠文件列表") : tr("展开文件列表")}
           aria-expanded={expanded}
           onClick={() => setExpanded(!expanded)}
         >
@@ -371,8 +372,8 @@ function FileChanges({
           </span>
           <span className="changeHeading">
             <strong>
-              {partial ? "已载入" : "已编辑"}{" "}
-              <span className="fileCount">{files.size}</span> 个文件
+              {partial ? tr("已载入") : tr("已编辑")}{" "}
+              <span className="fileCount">{files.size}</span> {tr("个文件")}
             </strong>
             {countable && (
               <span className="diffCounts">
@@ -380,11 +381,11 @@ function FileChanges({
                 <del>−{rows.reduce((n, f) => n + f.removed!, 0)}</del>
               </span>
             )}
-            {!net && <small>累计行数</small>}
+            {!net && <small>{tr("累计行数")}</small>}
           </span>
         </button>
         <button className="viewChanges" onClick={() => setReview(true)}>
-          查看变更
+          {tr("查看变更")}
         </button>
       </div>
       {expanded && (
@@ -401,7 +402,7 @@ function FileChanges({
                   {file.added != null && file.removed != null && (
                     <span
                       className="diffCounts"
-                      title={net ? "本轮净行数" : "已载入编辑的累计行数"}
+                      title={net ? tr("本轮净行数") : tr("已载入编辑的累计行数")}
                     >
                       <ins>+{file.added}</ins>
                       <del>−{file.removed}</del>
@@ -417,7 +418,7 @@ function FileChanges({
               aria-expanded={all}
               onClick={() => setAll(!all)}
             >
-              {all ? "收起文件列表" : "再显示 " + (files.size - 3) + " 个文件"}
+              {all ? tr("收起文件列表") : tr("再显示 ") + (files.size - 3) + tr(" 个文件")}
               <ChevronDown size={14} aria-hidden="true" />
             </button>
           )}
@@ -482,14 +483,14 @@ export function ConversationTurn({
     (b) => b.kind === "message" && b.item.role === "assistant",
   );
   return (
-    <section className="turn" data-turn-id={turn.id} aria-label="对话轮次">
+    <section className="turn" data-turn-id={turn.id} aria-label={tr("对话轮次")}>
       {blocks.map((b, index) => {
         if (b.kind === "work") {
           const next = blocks[index + 1];
           const showProgress =
             !live &&
             (!next || (next.kind === "message" && next.item.role === "user"));
-          const label = (!live && index === final - 1 && time) || "工作记录";
+          const label = (!live && index === final - 1 && time) || tr("工作记录");
           return (
             <ActivityGroup
               key={b.items[0].id}
@@ -511,7 +512,7 @@ export function ConversationTurn({
       })}
       {!issue && (turn.status === "failed" || turn.status === "interrupted") && (
         <div className="timeLabel">
-          {turn.status === "failed" ? "任务失败" : "任务已中断"}
+          {turn.status === "failed" ? tr("任务失败") : tr("任务已中断")}
         </div>
       )}
       {ended && (
@@ -533,15 +534,15 @@ export function ConversationTurn({
           role={issue && !issue.retrying ? "alert" : "status"}>
           <CircleAlert size={17} aria-hidden="true" />
           <div>
-            <strong>{issue ? (issue.retrying ? "模型请求异常，正在重试" : "本轮任务失败") : "等待模型响应时间较长"}</strong>
-            <p>{issue ? issueText[issue.kind] : "Codex 还没有返回首条响应，本轮仍在等待。"}</p>
+            <strong>{issue ? (issue.retrying ? tr("模型请求异常，正在重试") : tr("本轮任务失败")) : tr("等待模型响应时间较长")}</strong>
+            <p>{issue ? tr(issueText[issue.kind]) : tr("Codex 还没有返回首条响应，本轮仍在等待。")}</p>
           </div>
         </div>
       )}
       {live && !issue && !slowReply && (
         <div className="timeLabel" role="status">
           <LoaderCircle className="spin" size={13} aria-hidden="true" />
-          <span>{turn.currentActivity || "正在处理"}</span>
+          <span>{activityText(turn.currentActivity || "正在处理")}</span>
         </div>
       )}
     </section>

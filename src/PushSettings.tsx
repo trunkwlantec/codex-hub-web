@@ -1,3 +1,4 @@
+import { tr } from "./i18n.ts";
 import { useEffect, useState } from "react";
 import { Bell, CheckCircle2, CircleHelp, ShieldCheck, TriangleAlert, Send } from "lucide-react";
 import { pushKinds, pushLabels, type PushInfo, type PushKind } from "../shared/push";
@@ -68,12 +69,12 @@ export function PushSettingsDialog({ close }: { close: () => void }) {
       const registration = await navigator.serviceWorker.getRegistration("/");
       const subscription = await registration?.pushManager.getSubscription();
       setInfo({ ...data, enabled: data.enabled && !!subscription && Notification.permission === "granted" });
-    }).catch(() => setError("无法读取通知设置，请稍后重试。"));
+    }).catch(() => setError(tr("无法读取通知设置，请稍后重试。")));
   }, []);
   async function perform(run: () => Promise<void>) {
     setBusy(true); setError(""); setNotice("");
     try { await run(); }
-    catch (e) { setError(e instanceof Error ? e.message : "未能保存，请重试"); }
+    catch (e) { setError(e instanceof Error ? e.message : tr("未能保存，请重试")); }
     finally { setBusy(false); }
   }
   async function save(body: unknown) {
@@ -87,7 +88,7 @@ export function PushSettingsDialog({ close }: { close: () => void }) {
       return;
     }
     if (await Notification.requestPermission() !== "granted")
-      throw Error("请允许此网站发送通知。");
+      throw Error(tr("请允许此网站发送通知。"));
     const reg = await navigator.serviceWorker.register("/portal-sw.js", {scope:"/"});
     await navigator.serviceWorker.ready;
     const key = Uint8Array.from(atob(info.publicKey.replace(/-/g, "+").replace(/_/g, "/")), ch => ch.charCodeAt(0));
@@ -98,34 +99,34 @@ export function PushSettingsDialog({ close }: { close: () => void }) {
     }
     sub ??= await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
     await save({ enabled: true, settings: info.settings, subscription: sub.toJSON() });
-    setNotice("已开启。可发送测试通知，检查系统是否允许显示。");
+    setNotice(tr("已开启。可发送测试通知，检查系统是否允许显示。"));
   }
   function change(kind: PushKind) {
     if (info) void perform(() => save({ settings: { ...info.settings, [kind]: !info.settings[kind] } }));
   }
-  return <Modal title="消息通知" close={close} className="pushDialog">
-    {!supported() ? <p role="status">请在支持系统通知的浏览器中通过 HTTPS 打开 AI Hub Web。</p> : <>
+  return <Modal title={tr("消息通知")} close={close} className="pushDialog">
+    {!supported() ? <p role="status">{tr("请在支持系统通知的浏览器中通过 HTTPS 打开 AI Hub Web。")}</p> : <>
       <div className="pushMain">
         <Bell size={20} />
-        <div><strong>系统通知</strong><small>仅当前浏览器和登录会话生效</small></div>
-        <button className="pushSwitch" role="switch" aria-label="系统通知" aria-checked={!!info?.enabled}
+        <div><strong>{tr("系统通知")}</strong><small>{tr("仅当前浏览器和登录会话生效")}</small></div>
+        <button className="pushSwitch" role="switch" aria-label={tr("系统通知")} aria-checked={!!info?.enabled}
           disabled={busy || !info || blocked} onClick={() => void perform(toggle)} />
       </div>
-      {blocked && <p role="status">通知已被阻止。请在 Chrome 的网站设置中允许通知，然后刷新页面。</p>}
+      {blocked && <p role="status">{tr("通知已被阻止。请在 Chrome 的网站设置中允许通知，然后刷新页面。")}</p>}
       <div className="pushChoices">
         {pushKinds.map(kind => {
           const Icon = icons[kind];
           return <button key={kind} role="switch" aria-checked={!!info?.enabled && info.settings[kind]}
             disabled={busy || !info?.enabled} onClick={() => change(kind)}>
-            <Icon size={17}/>{pushLabels[kind]}<span className="pushSwitch" aria-hidden="true"/>
+            <Icon size={17}/>{tr(pushLabels[kind])}<span className="pushSwitch" aria-hidden="true"/>
           </button>;
         })}
       </div>
-      <p className="pushHint">当前正在查看的会话不提醒。通知可能显示智能体和会话名称，不包含消息正文。退出登录后停止推送。</p>
+      <p className="pushHint">{tr("当前正在查看的会话不提醒。通知可能显示智能体和会话名称，不包含消息正文。退出登录后停止推送。")}</p>
       <button className="portalButton" disabled={busy || !info?.enabled} onClick={() => void perform(async () => {
         await api("push/test", {});
-        setNotice("测试通知已发送。若未显示，请检查系统通知和勿扰模式。");
-      })}><Send size={15}/>发送测试通知</button>
+        setNotice(tr("测试通知已发送。若未显示，请检查系统通知和勿扰模式。"));
+      })}><Send size={15}/>{tr("发送测试通知")}</button>
       {notice && <p role="status">{notice}</p>}
     </>}
     {error && <p role="alert">{error}</p>}

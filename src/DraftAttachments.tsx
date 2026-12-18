@@ -1,3 +1,4 @@
+import { tr } from "./i18n.ts";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { LoaderCircle, X, ZoomIn, ZoomOut } from "lucide-react";
@@ -72,16 +73,16 @@ function OriginalViewer({ file, close }: { file: DraftFile; close: () => void })
     });
     return () => { live = false; };
   }, [file]);
-  const label = zoom ? "适应窗口" : "放大查看";
+  const label = zoom ? tr("适应窗口") : tr("放大查看");
   return createPortal(<Modal className="originalViewer" title={file.name} close={close}>
     {source ? <div className="originalCanvas" data-zoom={zoom}>
-      <button type="button" aria-label={"切换图片缩放 " + file.name} onClick={toggleZoom}>
+      <button type="button" aria-label={tr("切换图片缩放 ") + file.name} onClick={toggleZoom}>
         <img ref={image} alt={file.name} src={source} style={{width: zoomWidth}} onError={() => setSource(null)} />
       </button>
     </div> : source === null ? <div className="originalMissing">
-      {file.thumbnail && <img src={file.thumbnail} alt="缩略图" />}
-      <p>当前草稿没有可用的原图，请重新添加图片。</p>
-    </div> : <p role="status">正在读取原图…</p>}
+      {file.thumbnail && <img src={file.thumbnail} alt={tr("缩略图")} />}
+      <p>{tr("当前草稿没有可用的原图，请重新添加图片。")}</p>
+    </div> : <p role="status">{tr("正在读取原图…")}</p>}
     {source && <button className="originalZoom" type="button" onClick={toggleZoom}>
       {zoom ? <ZoomOut size={16} /> : <ZoomIn size={16} />}{label}
     </button>}
@@ -111,20 +112,20 @@ export function DraftAttachments({ files, uploadingImage, disabled, remove }: {
   const [viewing, setViewing] = useState<string>();
   const selected = files.find(file => file.id === viewing);
   if (!files.length && !uploadingImage) return null;
-  return <div className="chips" role="group" aria-label="消息附件">
+  return <div className="chips" role="group" aria-label={tr("消息附件")}>
     {files.map(file => (
       <div className={file.thumbnail ? "draftTile draftImage" : "draftTile draftFile"} key={file.id}>
         {file.thumbnail || file.original ? (
-          <button type="button" className="openImage" aria-label={"查看原图 " + file.name}
+          <button type="button" className="openImage" aria-label={tr("查看原图 ") + file.name}
             onClick={() => setViewing(file.id)}>
-            {file.thumbnail ? <img src={file.thumbnail} alt={file.name} title="查看原图" /> : <FileFace name={file.name} />}
+            {file.thumbnail ? <img src={file.thumbnail} alt={file.name} title={tr("查看原图")} /> : <FileFace name={file.name} />}
           </button>
         ) : <FileFace name={file.name} />}
-        <button type="button" className="removeAttachment" aria-label={"移除 " + file.name} disabled={disabled}
+        <button type="button" className="removeAttachment" aria-label={tr("移除 ") + file.name} disabled={disabled}
           onClick={() => remove(file.id)}><X size={15} strokeWidth={2.4} /></button>
       </div>
     ))}
-    {uploadingImage && <div className="draftTile draftImage" role="status" aria-label="正在上传图片">
+    {uploadingImage && <div className="draftTile draftImage" role="status" aria-label={tr("正在上传图片")}>
       <img src={uploadingImage} alt="" /><LoaderCircle className="spin" size={20} />
     </div>}
     {selected && <OriginalViewer key={selected.id} file={selected} close={() => setViewing(undefined)} />}

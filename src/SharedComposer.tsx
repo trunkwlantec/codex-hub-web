@@ -1,3 +1,4 @@
+import { tr } from "./i18n.ts";
 import { useEffect, useState, type FormEvent } from "react";
 import { useVisibleEffect } from "./foreground";
 import { codexAccept, pasteAttachments } from "./clipboard";
@@ -29,15 +30,15 @@ export function SharedComposer({ base, account, blocked, onSent, create = false,
     setPending(submission); setMissing(false);
   }
   function finish(receipt: Receipt) {
-    if (receipt.state === "pending") { setNotice("等待 Codex 确认提交"); return; }
+    if (receipt.state === "pending") { setNotice(tr("等待 Codex 确认提交")); return; }
     remember(null);
     if (receipt.state === "rejected") {
-      setNotice(""); setError(receipt.message || "Codex 未接收消息");
+      setNotice(""); setError(tr(receipt.message || "Codex 未接收消息"));
       return;
     }
     sessionStorage.removeItem(key + ":draft");
     storeDraftFiles(key + ":files", []);
-    setDraft(""); setFiles([]); setError(""); setNotice("已发送");
+    setDraft(""); setFiles([]); setError(""); setNotice(tr("已发送"));
     if (receipt.threadId) onSent?.(receipt.threadId);
   }
   useVisibleEffect(() => {
@@ -68,15 +69,15 @@ export function SharedComposer({ base, account, blocked, onSent, create = false,
     try {
       finish(await api<Receipt>("actions", submission, base, AbortSignal.timeout(35_000)));
     } catch (e) {
-      if (isConnectionError(e)) setNotice("连接中断，正在核对原提交");
-      else { remember(null); setError(e instanceof Error ? e.message : "发送失败"); }
+      if (isConnectionError(e)) setNotice(tr("连接中断，正在核对原提交"));
+      else { remember(null); setError(e instanceof Error ? e.message : tr("发送失败")); }
     } finally { setBusy(false); }
   }
   async function attach(selection: File[]) {
     if (!selection.length || pending) return;
-    if (busy) { setError("正在上传附件，请稍后再试"); return; }
-    if (selection.length + files.length > 6) { setError("每条消息最多附带 6 个文件"); return; }
-    if (selection.some(file => file.size > 20 * 1024 * 1024)) { setError("单个附件上限 20 MB"); return; }
+    if (busy) { setError(tr("正在上传附件，请稍后再试")); return; }
+    if (selection.length + files.length > 6) { setError(tr("每条消息最多附带 6 个文件")); return; }
+    if (selection.some(file => file.size > 20 * 1024 * 1024)) { setError(tr("单个附件上限 20 MB")); return; }
     setBusy(true); setError("");
     try {
       for (const file of selection) {
@@ -85,7 +86,7 @@ export function SharedComposer({ base, account, blocked, onSent, create = false,
         const added = await withPreview(file, api<FileRef>("uploads", form, base, AbortSignal.timeout(45_000)));
         setFiles(list => [...list, added]);
       }
-    } catch (e) { setError(e instanceof Error ? e.message : "上传失败"); }
+    } catch (e) { setError(e instanceof Error ? e.message : tr("上传失败")); }
     finally { setBusy(false); }
   }
   function submit(e: FormEvent) {
@@ -96,23 +97,23 @@ export function SharedComposer({ base, account, blocked, onSent, create = false,
   return <form className="sharedComposer" onSubmit={submit}>
     <DraftAttachments files={files} uploadingImage={uploadingImage} disabled={busy || !!pending}
       remove={id => setFiles(list => list.filter(file => file.id !== id))} />
-    <textarea aria-label={create ? "新会话消息" : "协作消息"} value={draft} maxLength={64000}
+    <textarea aria-label={create ? tr("新会话消息") : tr("协作消息")} value={draft} maxLength={64000}
       onPaste={e => pasteAttachments(e, attach, setError)}
-      disabled={!!pending} placeholder={create ? "输入第一条消息" : "给 Codex 发送消息…"} onChange={e => setDraft(e.target.value)} />
+      disabled={!!pending} placeholder={create ? tr("输入第一条消息") : tr("给 Codex 发送消息…")} onChange={e => setDraft(e.target.value)} />
     <div className="sharedComposerActions">
-      <label title="选择附件，也可在输入框粘贴图片或文件"><Paperclip size={17} />附件
-        <input type="file" accept={codexAccept} aria-label="上传附件" multiple disabled={busy || !!pending} onChange={e => {
+      <label title={tr("选择附件，也可在输入框粘贴图片或文件")}><Paperclip size={17} />{tr("附件")}
+        <input type="file" accept={codexAccept} aria-label={tr("上传附件")} multiple disabled={busy || !!pending} onChange={e => {
           const selected = [...(e.target.files || [])]; e.target.value = ""; void attach(selected);
         }} />
       </label>
       <button type="submit" className="solid" disabled={busy || !!pending || blocked || !draft.trim()}>
-        <Send size={16} aria-hidden="true" />{create ? "新建会话" : "发送"}
+        <Send size={16} aria-hidden="true" />{create ? tr("新建会话") : tr("发送")}
       </button>
     </div>
-    {blocked && !pending && <p className="muted">此会话有任务正在处理，草稿会保留。</p>}
+    {blocked && !pending && <p className="muted">{tr("此会话有任务正在处理，草稿会保留。")}</p>}
     {error && <p role="alert">{error}</p>}
     {notice && <p role="status">{notice}</p>}
     {pending && missing && <button type="button" className="subtle" disabled={busy}
-      onClick={() => void dispatch(pending)}>重试原提交</button>}
+      onClick={() => void dispatch(pending)}>{tr("重试原提交")}</button>}
   </form>;
 }

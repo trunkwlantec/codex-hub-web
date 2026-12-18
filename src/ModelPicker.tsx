@@ -1,3 +1,4 @@
+import { tr } from "./i18n.ts";
 import { useState } from "react";
 import type { ModelOption } from "./api";
 
@@ -12,7 +13,7 @@ const levels: Record<string, string> = {
   max: "最大",
   ultra: "超高",
 };
-export const effortLabel = (id?: string) => id && (levels[id] || id);
+export const effortLabel = (id?: string) => id && (tr(levels[id]) || id);
 export const modelLabel = (name: string) =>
   name.replace(/^(GPT-[\d.]+)-/i, "$1 ");
 
@@ -50,7 +51,7 @@ export function ModelPicker({
       }}
     >
       <label>
-        模型
+        {tr("模型")}
         <select
           value={model}
           onChange={(e) => {
@@ -70,7 +71,7 @@ export function ModelPicker({
           }}
         >
           <option value="">
-            {currentName ? "沿用会话 · " + modelLabel(currentName) : "桌面默认"}
+            {currentName ? tr("沿用会话 · ") + modelLabel(currentName) : tr("桌面默认")}
           </option>
           {models.map((m) => (
             <option key={m.id} value={m.id}>
@@ -81,7 +82,7 @@ export function ModelPicker({
       </label>
       {allowEffort && (
         <label>
-          推理强度
+          {tr("推理强度")}
           <select
             value={thinking}
             disabled={!selected?.efforts.length}
@@ -89,8 +90,8 @@ export function ModelPicker({
           >
             <option value="">
               {!model && current.thinking
-                ? "沿用会话 · " + effortLabel(current.thinking)
-                : "使用默认设置"}
+                ? tr("沿用会话 · ") + effortLabel(current.thinking)
+                : tr("使用默认设置")}
             </option>
             {selected?.efforts.map((x) => (
               <option key={x} value={x}>
@@ -101,7 +102,7 @@ export function ModelPicker({
         </label>
       )}
       <button className="solid" type="submit">
-        应用到下一条消息
+        {tr("应用到下一条消息")}
       </button>
     </form>
   );

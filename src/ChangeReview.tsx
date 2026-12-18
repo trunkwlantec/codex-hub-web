@@ -1,3 +1,4 @@
+import { tr } from "./i18n.ts";
 import { useEffect, useState } from "react";
 import { useWorkspace } from "./workspace";
 import { type RecordedEdit } from "./api";
@@ -40,7 +41,7 @@ export function ChangeReview({
     };
   }, [threadId, turnId, attempt]);
   return (
-    <Modal title="本轮文件变更" className="changeReview" close={close}>
+    <Modal title={tr("本轮文件变更")} className="changeReview" close={close}>
       {error ? (
         <p role="alert">
           {error}{" "}
@@ -48,17 +49,17 @@ export function ChangeReview({
             className="viewChanges"
             onClick={() => setAttempt(attempt + 1)}
           >
-            重试
+            {tr("重试")}
           </button>
         </p>
       ) : !edits ? (
-        <p role="status">正在读取变更…</p>
+        <p role="status">{tr("正在读取变更…")}</p>
       ) : !edits.length ? (
-        <p>这轮对话没有可查看的编辑记录。</p>
+        <p>{tr("这轮对话没有可查看的编辑记录。")}</p>
       ) : (
         <>
           <select
-            aria-label="选择变更文件"
+            aria-label={tr("选择变更文件")}
             value={file}
             onChange={(e) => setFile(e.target.value)}
           >
@@ -75,20 +76,20 @@ export function ChangeReview({
                 <h3>
                   {index + 1} ·{" "}
                   {
-                    { add: "新增文件", delete: "删除文件", update: "修改文件" }[
+                    { add: tr("新增文件"), delete: tr("删除文件"), update: tr("修改文件") }[
                       edit.kind
                     ]
                   }
                 </h3>
                 {edit.text === undefined ? (
-                  <p>此项没有可预览的变更文本。</p>
+                  <p>{tr("此项没有可预览的变更文本。")}</p>
                 ) : (
                   <>
-                    <pre tabIndex={0} aria-label="变更文本">
-                      <code>{edit.text || "（空文件）"}</code>
+                    <pre tabIndex={0} aria-label={tr("变更文本")}>
+                      <code>{edit.text || tr("（空文件）")}</code>
                     </pre>
                     {edit.truncated && (
-                      <small>桌面仅提供了部分变更文本。</small>
+                      <small>{tr("桌面仅提供了部分变更文本。")}</small>
                     )}
                   </>
                 )}

@@ -1,3 +1,4 @@
+import { tr } from "./i18n.ts";
 import { useEffect, useState } from "react";
 import { useWorkspace } from "./workspace";
 import { type PlanUsage } from "./api";
@@ -38,8 +39,8 @@ export function UsagePanel({ online }: { online: boolean }) {
         setData(undefined);
         setError(
           (e as { status?: number }).status === 501
-            ? "当前桌面版本未提供用量"
-            : "暂时无法读取用量",
+            ? tr("当前桌面版本未提供用量")
+            : tr("暂时无法读取用量"),
         );
       } finally {
         busy = false;
@@ -64,12 +65,12 @@ export function UsagePanel({ online }: { online: boolean }) {
   const label =
     remaining == null
       ? !online
-        ? "连接桌面后更新额度"
-        : error || (data ? "暂无额度数据" : "正在读取额度")
-      : "套餐剩余额度 " + remaining + "%";
+        ? tr("连接桌面后更新额度")
+        : error || (data ? tr("暂无额度数据") : tr("正在读取额度"))
+      : tr("套餐剩余额度 ") + remaining + "%";
   return (
     <span className="usageMeter" role="img" aria-label={label} title={label}>
-      <span>剩余额度</span><strong>{remaining == null ? "—" : remaining + "%"}</strong>
+      <span>{tr("剩余额度")}</span><strong>{remaining == null ? "—" : remaining + "%"}</strong>
       <span className="usageTrack" aria-hidden="true">
         {remaining != null && <i style={{ width: remaining + "%" }} />}
       </span>

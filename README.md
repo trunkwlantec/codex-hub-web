@@ -6,7 +6,7 @@ Self-host one web dashboard for Codex Desktop on your Windows machines. Switch h
 
 ![AI Hub Web dashboard with sample conversations](docs/screenshots/dashboard.png)
 
-**0.8.2** includes a Linux portal, a Windows connector and a Chinese-language web UI. The portal supports separate users, read-only or interactive thread sharing, full workspace sharing, personal website tabs and optional Web Push. Some prompts still need confirmation in Codex Desktop.
+**0.8.2** includes a Linux portal, a Windows connector and a web UI. Both interfaces default to Chinese. Select **English** on the sign-in page or under Settings. On Windows, use the language button at the top right. Each remembers its own preference. The portal supports separate users, read-only or interactive thread sharing, full workspace sharing, personal website tabs and optional Web Push. Some prompts still need confirmation in Codex Desktop.
 
 ## Start a portal
 
@@ -25,8 +25,8 @@ Enter a unique password of 12–256 characters at the prompt. Visit your HTTPS o
 ## Connect Windows
 
 1. Install Node.js 24 or later on Windows, sign in to Codex Desktop and keep it running.
-2. Sign in to the portal as the regular user, open **设置 → 添加Codex**, download the Windows archive and generate a one-time pairing code. It expires after 10 minutes.
-3. Extract the complete ZIP. Open **AI Hub Client.exe → 绑定并连接**, verify the portal address and enter the code. The generic release ZIP also asks for your HTTPS origin. Keep the connector running.
+2. Sign in to the portal as the regular user, open **Settings → Add Codex**, download the Windows archive and generate a one-time pairing code. It expires after 10 minutes.
+3. Extract the complete ZIP. Open **AI Hub Client.exe → Pair & connect**, verify the portal address and enter the code. The generic release ZIP also asks for your HTTPS origin. Keep the connector running.
 4. Select the host tab in your browser. See the [client guide](client/windows/README.md) for reconnecting and updating.
 
 ![Windows connector before pairing](docs/screenshots/client.png)

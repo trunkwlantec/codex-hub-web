@@ -4,6 +4,7 @@
 
 Initial self-hosted edition.
 
+- Chinese and English in both the portal and the Windows client, with Chinese as the default. The browser tab shows the portal version.
 - Windows GUI connector for Codex Desktop with pairing, reconnect and diagnostics.
 - Multi-host web workbench, conversation history, attachments and optional Web Push.
 - Account administration, thread permissions, full workspace sharing and website tabs.

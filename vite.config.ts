@@ -1,6 +1,9 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
+import pkg from "./package.json" with { type: "json" };
+
 export default defineConfig({
+  define: { "import.meta.env.HUB_VERSION": JSON.stringify(pkg.version) },
   build: { rollupOptions: { input: { local: "index.html", portal: "portal.html" } } },
   plugins: [react()],
   server: {

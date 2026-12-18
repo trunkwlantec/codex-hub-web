@@ -22,7 +22,7 @@ namespace AiHub {
             bool created;
             using (var instance = new System.Threading.Mutex(true, @"Local\AIHubWebOSS.Connector", out created)) {
                 if (!created) {
-                    MessageBox.Show("接入窗口已打开，请在原窗口管理连接。", "AI Hub Client");
+                    MessageBox.Show(Language.T("接入窗口已打开，请在原窗口管理连接。"), "AI Hub Client");
                     return 0;
                 }
                 SetProcessDPIAware();
@@ -64,10 +64,10 @@ namespace AiHub {
                 if (line.Trim() != ".env not found. Continuing without it.") lines.Add(line);
             value = String.Join("\r\n",lines).Trim();
             if (!String.IsNullOrWhiteSpace(code))
-                value = Regex.Replace(value,Regex.Escape(code),"[接入码已隐藏]",RegexOptions.IgnoreCase);
-            value = Regex.Replace(value,@"\b(?:[0-9a-f]{4}-){3}[0-9a-f]{4}\b","[接入码已隐藏]",RegexOptions.IgnoreCase);
-            value = Regex.Replace(value,@"\bBearer[ \t]+[A-Za-z0-9._~+/=-]+","Bearer [已隐藏]",RegexOptions.IgnoreCase);
-            return Regex.Replace(value,@"\b[0-9a-f]{64}\b","[凭据已隐藏]",RegexOptions.IgnoreCase);
+                value = Regex.Replace(value,Regex.Escape(code),Language.T("[接入码已隐藏]"),RegexOptions.IgnoreCase);
+            value = Regex.Replace(value,@"\b(?:[0-9a-f]{4}-){3}[0-9a-f]{4}\b",Language.T("[接入码已隐藏]"),RegexOptions.IgnoreCase);
+            value = Regex.Replace(value,@"\bBearer[ \t]+[A-Za-z0-9._~+/=-]+",Language.T("Bearer [已隐藏]"),RegexOptions.IgnoreCase);
+            return Regex.Replace(value,@"\b[0-9a-f]{64}\b",Language.T("[凭据已隐藏]"),RegexOptions.IgnoreCase);
         }
         internal void Append(string source, string level, string message) {
             string clean = Clean(message);
@@ -158,7 +158,7 @@ namespace AiHub {
                 var limits = new ExtendedLimits();
                 limits.Basic.Flags = 0x2000; // JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
                 if (job == IntPtr.Zero || !SetInformationJobObject(job, 9, ref limits, (uint)Marshal.SizeOf(limits)))
-                    throw new Exception("无法创建接入进程组。");
+                    throw new Exception(Language.T("无法创建接入进程组。"));
                 var envFile = File.Exists(Path.Combine(Program.AppDir, ".env")) ? "--env-file=.env " : "";
                 var info = new ProcessStartInfo(node, envFile + "bridge/main.ts");
                 info.WorkingDirectory = Program.AppDir;
@@ -173,13 +173,13 @@ namespace AiHub {
                 process = Process.Start(info);
                 if (!AssignProcessToJobObject(job, process.Handle)) {
                     if (!process.HasExited) process.Kill();
-                    throw new Exception("无法让接入进程随窗口退出。");
+                    throw new Exception(Language.T("无法让接入进程随窗口退出。"));
                 }
                 process.OutputDataReceived += delegate(object sender, DataReceivedEventArgs args) {
-                    if (args.Data != null) { Record(args.Data); log.Append(title,"信息",args.Data); }
+                    if (args.Data != null) { Record(args.Data); log.Append(title,Language.T("信息"),args.Data); }
                 };
                 process.ErrorDataReceived += delegate(object sender, DataReceivedEventArgs args) {
-                    if (args.Data != null) { Record(args.Data); log.Append(title,"错误",args.Data); }
+                    if (args.Data != null) { Record(args.Data); log.Append(title,Language.T("错误"),args.Data); }
                 };
                 process.BeginOutputReadLine();
                 process.BeginErrorReadLine();
@@ -197,7 +197,7 @@ namespace AiHub {
         internal string ExitDetails() {
             CloseJob();
             process.WaitForExit();
-            return "接入进程已退出（退出码 " + process.ExitCode + "）。\r\n" + Output();
+            return Language.T("接入进程已退出（退出码 ") + process.ExitCode + Language.T("）。\r\n") + Output();
         }
         void CloseJob() {
             if (job != IntPtr.Zero) { CloseHandle(job); job = IntPtr.Zero; }
@@ -220,12 +220,13 @@ namespace AiHub {
             Red = Color.FromArgb(157,50,60), RedTint = Color.FromArgb(251,232,234),
             Amber = Color.FromArgb(118,79,20), AmberTint = Color.FromArgb(250,240,219),
             GrayTint = Color.FromArgb(235,241,243);
-        readonly ToolRow codex = new ToolRow("codex","Codex","请打开 Codex 桌面版。");
+        readonly ToolRow codex = new ToolRow("codex","Codex");
         readonly Timer timer = new Timer();
         readonly JavaScriptSerializer json = new JavaScriptSerializer();
         readonly TableLayoutPanel body;
-        readonly ActionButton detect = new ActionButton("重新检测",Color.Empty);
-        readonly ActionButton logsButton = new ActionButton("运行日志",Color.Empty);
+        readonly ActionButton languageButton = new ActionButton("",Color.Empty) { Name = "languageSwitch", Width = 82 };
+        readonly ActionButton detect = new ActionButton(Language.T("重新检测"),Color.Empty);
+        readonly ActionButton logsButton = new ActionButton(Language.T("运行日志"),Color.Empty);
         readonly RuntimeLog runtimeLog = new RuntimeLog(Path.Combine(
             Environment.GetEnvironmentVariable("LOCALAPPDATA") ?? Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             "AIHubWebOSS","runtime.log"));
@@ -245,7 +246,7 @@ namespace AiHub {
             AutoScaleMode = AutoScaleMode.Dpi;
             StartPosition = FormStartPosition.CenterScreen;
             BackColor = Canvas;
-            ClientSize = new Size(484,350);
+            ClientSize = new Size(548,350);
             FormBorderStyle = FormBorderStyle.FixedSingle;
             MaximizeBox = false;
             Icon = CreateBrandIcon();
@@ -254,14 +255,15 @@ namespace AiHub {
             body = Stack(Canvas,new Padding(22,16,22,12));
             Controls.Add(scroll);
             scroll.Controls.Add(body);
-            detect.AccessibleName = "重新检测 Codex 桌面版";
+            detect.AccessibleName = Language.T("重新检测 Codex 桌面版");
             detect.Click += async delegate { await ReadInstallations(); };
             logsButton.Click += delegate { OpenLogs(); };
             var header = new TableLayoutPanel { Dock = DockStyle.Top, Height = 50, Margin = new Padding(0,2,0,18),
-                ColumnCount = 4, RowCount = 1 };
+                ColumnCount = 5, RowCount = 1 };
             header.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             header.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
+            header.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             header.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             header.Controls.Add(codex.logo,0,0);
             header.Controls.Add(TextLabel("Codex",18,true),1,0);
@@ -269,13 +271,17 @@ namespace AiHub {
             detect.Anchor = AnchorStyles.Right;
             detect.Margin = Padding.Empty;
             header.Controls.Add(detect,3,0);
+            languageButton.Anchor = AnchorStyles.Right;
+            languageButton.Margin = new Padding(8,0,0,0);
+            languageButton.Text = Language.English ? "中文" : "English";
+            header.Controls.Add(languageButton,4,0);
             AddRow(body,header);
             AddRow(body,codex);
             codex.Primary.Click += async delegate {
                 if (!codex.Loaded) await ReadSettings(codex,false,true);
                 else if (codex.Worker != null) {
                     StopWorker(codex);
-                    runtimeLog.Append(codex.Title,"信息","已手动停止连接。");
+                    runtimeLog.Append(codex.Title,Language.T("信息"),Language.T("已手动停止连接。"));
                     codex.Error = codex.Signal = "";
                     RefreshRow(codex);
                 } else await Connect(codex,false);
@@ -287,16 +293,30 @@ namespace AiHub {
                 RowCount = 1, Margin = Padding.Empty };
             footer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
             footer.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-            var note = TextLabel("关闭窗口即断开，下次打开需手动连接。",9);
+            var note = TextLabel(Language.T("关闭窗口即断开，下次打开需手动连接。"),9);
             note.ForeColor = Muted;
             logsButton.Anchor = AnchorStyles.Right;
             logsButton.Margin = Padding.Empty;
             footer.Controls.Add(note,0,0);
             footer.Controls.Add(logsButton,1,0);
             AddRow(body,footer);
+            languageButton.Click += delegate {
+                Language.Toggle();
+                languageButton.Text = Language.English ? "中文" : "English";
+                detect.Text = detect.Enabled ? Language.T("重新检测") : Language.T("检测中");
+                detect.AccessibleName = Language.T("重新检测 Codex 桌面版");
+                logsButton.Text = Language.T("运行日志");
+                note.Text = Language.T("关闭窗口即断开，下次打开需手动连接。");
+                codex.Translate();
+                RefreshRow(codex);
+                if (logsDialog != null) {
+                    logsDialog.Close();
+                    OpenLogs();
+                }
+            };
 
             Shown += async delegate {
-                runtimeLog.Append("接入端","信息","已打开接入窗口。");
+                runtimeLog.Append(Language.T("接入端"),Language.T("信息"),Language.T("已打开接入窗口。"));
                 FitWindow();
                 var detection = ReadInstallations();
                 await ReadSettings(codex,true,false);
@@ -313,7 +333,7 @@ namespace AiHub {
                 closing = true;
                 timer.Dispose();
                 StopWorker(codex);
-                runtimeLog.Append("接入端","信息","已关闭接入窗口。");
+                runtimeLog.Append(Language.T("接入端"),Language.T("信息"),Language.T("已关闭接入窗口。"));
                 runtimeLog.Dispose();
                 Icon.Dispose();
             };
@@ -321,15 +341,26 @@ namespace AiHub {
         }
 
         sealed class ToolRow : TableLayoutPanel {
-            internal readonly string Key, Title, DesktopHint;
+            internal readonly string Key, Title;
+            readonly Label headingText = TextLabel(Language.T("连接状态"),11,true);
+            readonly Label caption = TextLabel(Language.T("服务端地址"),9);
+            internal bool? Installed;
+            internal void Translate() {
+                headingText.Text = Language.T("连接状态");
+                caption.Text = Language.T("服务端地址");
+                Details.Text = Language.T("错误详情");
+                Rebind.Text = Language.T("重新绑定");
+                logo.AccessibleName = Title + Language.T(" 图标");
+                UpdateInstallation(Installed);
+            }
             internal readonly Label Status = TextLabel("",9,true);
-            internal readonly Label Installation = TextLabel("检测安装中",9);
+            internal readonly Label Installation = TextLabel(Language.T("检测安装中"),9);
             internal readonly Label Detail = TextLabel("",10);
             internal readonly Label Server = TextLabel("",10,true);
-            internal readonly ActionButton Primary = new ActionButton("开始连接",Teal);
-            internal readonly ActionButton Rebind = new ActionButton("重新绑定",Color.Empty);
+            internal readonly ActionButton Primary = new ActionButton(Language.T("开始连接"),Teal);
+            internal readonly ActionButton Rebind = new ActionButton(Language.T("重新绑定"),Color.Empty);
             internal readonly LinkLabel Details = new LinkLabel {
-                Text = "错误详情", LinkColor = Red, ActiveLinkColor = Red, AutoSize = true,
+                Text = Language.T("错误详情"), LinkColor = Red, ActiveLinkColor = Red, AutoSize = true,
                 Margin = new Padding(0,2,0,0), Anchor = AnchorStyles.Right
             };
             internal readonly PictureBox logo;
@@ -338,8 +369,8 @@ namespace AiHub {
             internal bool Loaded, Loading = true, Bound, Busy;
             internal string Origin = "", PackageOrigin = "", DataDir, DataRoot, Error = "", Signal = "";
 
-            internal ToolRow(string key, string title, string desktopHint) {
-                Key = key; Title = title; DesktopHint = desktopHint;
+            internal ToolRow(string key, string title) {
+                Key = key; Title = title;
                 Name = key;
                 AccessibleName = title;
                 Dock = DockStyle.Top;
@@ -357,7 +388,7 @@ namespace AiHub {
                 logo = new PictureBox {
                     Size = new Size(46,46), SizeMode = PictureBoxSizeMode.Zoom, Padding = new Padding(4),
                     Image = LoadToolLogo(key), Anchor = AnchorStyles.Left, Margin = new Padding(0,0,8,0),
-                    AccessibleName = title + " 图标"
+                    AccessibleName = title + Language.T(" 图标")
                 };
                 Installation.Padding = new Padding(7,3,7,3);
                 Installation.Margin = new Padding(9,2,0,0);
@@ -368,7 +399,7 @@ namespace AiHub {
                     Anchor = AnchorStyles.Left, WrapContents = false, Margin = Padding.Empty };
                 Status.Padding = new Padding(9,3,9,3);
                 Status.Margin = new Padding(10,0,0,0);
-                heading.Controls.AddRange(new Control[] { TextLabel("连接状态",11,true), Status });
+                heading.Controls.AddRange(new Control[] { headingText, Status });
                 Controls.Add(heading,0,0);
                 Controls.Add(Details,1,0);
 
@@ -381,7 +412,7 @@ namespace AiHub {
                 Controls.Add(Detail,0,1);
                 SetColumnSpan(Detail,2);
 
-                var caption = TextLabel("服务端地址",9);
+
                 caption.ForeColor = Muted;
                 caption.Anchor = AnchorStyles.Bottom | AnchorStyles.Left;
                 Controls.Add(caption,0,2);
@@ -415,7 +446,7 @@ namespace AiHub {
                 Status.Text = status;
                 Status.ForeColor = color;
                 Status.BackColor = background;
-                string address = String.IsNullOrEmpty(Origin) ? (Loaded ? "绑定时填写 HTTPS 地址" : "正在读取") : Origin;
+                string address = String.IsNullOrEmpty(Origin) ? Language.T(Loaded ? "绑定时填写 HTTPS 地址" : "正在读取") : Origin;
                 if (Detail.Text != detail) {
                     Detail.Text = detail;
                     textTooltip.SetToolTip(Detail,detail);
@@ -424,8 +455,8 @@ namespace AiHub {
                     Server.Text = address;
                     textTooltip.SetToolTip(Server,address);
                 }
-                Primary.Text = Loading ? "正在读取" : !Loaded ? "重试读取" :
-                    Busy ? "正在连接" : Worker != null ? "停止连接" : Bound ? "开始连接" : "绑定并连接";
+                Primary.Text = Loading ? Language.T("正在读取") : !Loaded ? Language.T("重试读取") :
+                    Busy ? Language.T("正在连接") : Worker != null ? Language.T("停止连接") : Bound ? Language.T("开始连接") : Language.T("绑定并连接");
                 Primary.Accent = Worker != null && !Busy ? Red : Teal;
                 Primary.Enabled = !Loading && !Busy;
                 Rebind.Visible = Bound;
@@ -433,7 +464,8 @@ namespace AiHub {
                 Details.Visible = Error.Length > 0;
             }
             internal void UpdateInstallation(bool? installed) {
-                Installation.Text = !installed.HasValue ? "未能检测" : installed.Value ? "已安装" : "未检测到安装";
+                Installed = installed;
+                Installation.Text = !installed.HasValue ? Language.T("未能检测") : installed.Value ? Language.T("已安装") : Language.T("未检测到安装");
                 Installation.ForeColor = installed == true ? Green : Muted;
                 Installation.BackColor = installed == true ? GreenTint : GrayTint;
             }
@@ -558,7 +590,7 @@ namespace AiHub {
             bool generic = String.IsNullOrWhiteSpace(row.PackageOrigin);
             int extra = generic ? 80 : 0;
             origin = row.PackageOrigin;
-            using (var dialog = CreateDialog(rebind ? "重新绑定" : "绑定并连接",new Size(476,270 + extra)))
+            using (var dialog = CreateDialog(rebind ? Language.T("重新绑定") : Language.T("绑定并连接"),new Size(476,270 + extra)))
             using (var logoImage = LoadToolLogo(row.Key))
             using (var textTooltip = new ToolTip()) {
                 dialog.ShowIcon = false;
@@ -569,7 +601,7 @@ namespace AiHub {
                 };
                 var title = TextLabel(row.Title,16,true);
                 title.Location = new Point(86,19);
-                var destination = TextLabel(generic ? "填写自建站地址和一次性接入码" : "服务端  ·  " + row.PackageOrigin,9);
+                var destination = TextLabel(generic ? Language.T("填写自建站地址和一次性接入码") : Language.T("服务端  ·  ") + row.PackageOrigin,9);
                 destination.AutoSize = false;
                 destination.AutoEllipsis = true;
                 destination.Bounds = new Rectangle(87,51,365,19);
@@ -578,23 +610,23 @@ namespace AiHub {
                 header.Controls.AddRange(new Control[] { badge, title, destination });
 
                 using (var address = new TextBox {
-                    Name = "pairingOrigin", AccessibleName = "服务端地址", Text = generic ? row.Origin : row.PackageOrigin,
+                    Name = "pairingOrigin", AccessibleName = Language.T("服务端地址"), Text = generic ? row.Origin : row.PackageOrigin,
                     Bounds = new Rectangle(24,131,428,32), Font = new Font("Segoe UI",11), MaxLength = 512
                 }) {
                     if (generic) {
-                        var serverLabel = TextLabel("服务端地址（https://…）",10,true);
+                        var serverLabel = TextLabel(Language.T("服务端地址（https://…）"),10,true);
                         serverLabel.Location = new Point(24,102);
                         dialog.Controls.AddRange(new Control[] { serverLabel, address });
                     }
-                    var label = TextLabel("一次性接入码",10,true);
+                    var label = TextLabel(Language.T("一次性接入码"),10,true);
                     label.Location = new Point(24,107 + extra);
                     var field = new Panel { Bounds = new Rectangle(24,133 + extra,428,48), BackColor = Color.White };
                     var input = new TextBox {
                         Name = "pairingCode", AccessibleName = label.Text, BorderStyle = BorderStyle.None,
                         Bounds = new Rectangle(12,10,318,27), Font = new Font("Consolas",14), ForeColor = Ink, MaxLength = 100
                     };
-                    var paste = new ActionButton("粘贴",Color.Empty) {
-                        Name = "pastePairingCode", Bounds = new Rectangle(349,7,70,34), AccessibleName = "从剪贴板粘贴接入码"
+                    var paste = new ActionButton(Language.T("粘贴"),Color.Empty) {
+                        Name = "pastePairingCode", Bounds = new Rectangle(349,7,70,34), AccessibleName = Language.T("从剪贴板粘贴接入码")
                     };
                     field.Layout += delegate { input.Top = Math.Max(2,(field.ClientSize.Height - input.Height) / 2); };
                     field.Paint += delegate(object sender, PaintEventArgs e) {
@@ -609,15 +641,15 @@ namespace AiHub {
                         catch (ExternalException) { /* Standard keyboard paste remains available. */ }
                     };
                     field.Controls.AddRange(new Control[] { input, paste });
-                    var help = TextLabel("从网页的「添加Codex」复制一次性接入码。",9);
+                    var help = TextLabel(Language.T("从网页的「添加Codex」复制一次性接入码。"),9);
                     help.Location = new Point(24,190 + extra);
                     help.ForeColor = Muted;
 
                     var footer = new Panel { Name = "pairingFooter", Bounds = new Rectangle(0,215 + extra,476,55), BackColor = Canvas };
-                    var submit = new ActionButton("绑定并连接",Teal) {
+                    var submit = new ActionButton(Language.T("绑定并连接"),Teal) {
                         Bounds = new Rectangle(321,9,131,36), DialogResult = DialogResult.OK, Enabled = false
                     };
-                    var cancel = new ActionButton("取消",Color.Empty) {
+                    var cancel = new ActionButton(Language.T("取消"),Color.Empty) {
                         Bounds = new Rectangle(230,9,81,36), DialogResult = DialogResult.Cancel
                     };
                     footer.Controls.AddRange(new Control[] { cancel, submit });
@@ -644,7 +676,7 @@ namespace AiHub {
 
         void OpenLogs() {
             if (logsDialog != null) { logsDialog.Activate(); return; }
-            var dialog = CreateDialog("运行日志",new Size(730,410),true);
+            var dialog = CreateDialog(Language.T("运行日志"),new Size(730,410),true);
             dialog.MinimumSize = new Size(520,310);
             dialog.ShowIcon = false;
             var layout = new TableLayoutPanel { ColumnCount = 1, RowCount = 3, Dock = DockStyle.Fill,
@@ -656,23 +688,23 @@ namespace AiHub {
             var count = TextLabel("",10,true);
             count.Margin = new Padding(0,0,0,9);
             var view = new TextBox {
-                Name = "runtimeLogView", AccessibleName = "运行日志", Dock = DockStyle.Fill,
+                Name = "runtimeLogView", AccessibleName = Language.T("运行日志"), Dock = DockStyle.Fill,
                 Multiline = true, ReadOnly = true, WordWrap = false, ScrollBars = ScrollBars.Both, MaxLength = int.MaxValue,
                 BackColor = Canvas, ForeColor = Ink, Font = new Font("Consolas",10), Margin = Padding.Empty
             };
-            var close = new ActionButton("关闭",Color.Empty);
-            var refresh = new ActionButton("刷新",Color.Empty);
-            var copy = new ActionButton("复制日志",Teal);
-            var clear = new ActionButton("清除日志",Color.Empty) { Name = "clearLogs" };
-            var confirm = new ActionButton("确认清除",Red) { Name = "confirmClearLogs" };
-            var cancel = new ActionButton("取消",Color.Empty) { Name = "cancelClearLogs" };
+            var close = new ActionButton(Language.T("关闭"),Color.Empty);
+            var refresh = new ActionButton(Language.T("刷新"),Color.Empty);
+            var copy = new ActionButton(Language.T("复制日志"),Teal);
+            var clear = new ActionButton(Language.T("清除日志"),Color.Empty) { Name = "clearLogs" };
+            var confirm = new ActionButton(Language.T("确认清除"),Red) { Name = "confirmClearLogs" };
+            var cancel = new ActionButton(Language.T("取消"),Color.Empty) { Name = "cancelClearLogs" };
             Action<bool> confirming = delegate(bool pending) {
                 close.Visible = refresh.Visible = copy.Visible = clear.Visible = !pending;
                 confirm.Visible = cancel.Visible = pending;
                 dialog.CancelButton = pending ? cancel : close;
                 count.ForeColor = pending ? Red : Ink;
                 if (pending) {
-                    count.Text = "清除本机所有工具的运行日志？此操作无法撤销。";
+                    count.Text = Language.T("清除本机所有工具的运行日志？此操作无法撤销。");
                     cancel.Focus();
                 }
             };
@@ -680,13 +712,13 @@ namespace AiHub {
                 confirming(false);
                 string warning;
                 var rows = runtimeLog.Snapshot(out warning);
-                count.Text = (rows.Length == 0 ? "暂无运行记录" : "最近 " + rows.Length.ToString("N0") + " 条") +
-                    "  ·  最多保留 10,000 条" + (warning.Length > 0 ? "  ·  本地写入失败" : "");
+                count.Text = (rows.Length == 0 ? Language.T("暂无运行记录") : Language.T("最近 ") + rows.Length.ToString("N0") + Language.T(" 条")) +
+                    Language.T("  ·  最多保留 10,000 条") + (warning.Length > 0 ? Language.T("  ·  本地写入失败") : "");
                 view.Text = rows.Length == 0 ? "" : String.Join("\r\n",rows);
                 view.Select(view.TextLength,0);
                 view.ScrollToCaret();
                 copy.Enabled = clear.Enabled = rows.Length > 0;
-                copy.Text = "复制日志";
+                copy.Text = Language.T("复制日志");
             };
             close.Click += delegate { dialog.Close(); };
             refresh.Click += delegate { show(); };
@@ -700,12 +732,12 @@ namespace AiHub {
                 show();
                 if (error != null) {
                     count.ForeColor = Red;
-                    count.Text = "清除失败，日志已保留。请检查文件占用和写入权限。";
-                    MessageBox.Show(dialog,error,"清除日志失败",MessageBoxButtons.OK,MessageBoxIcon.Warning);
+                    count.Text = Language.T("清除失败，日志已保留。请检查文件占用和写入权限。");
+                    MessageBox.Show(dialog,error,Language.T("清除日志失败"),MessageBoxButtons.OK,MessageBoxIcon.Warning);
                 }
             };
             copy.Click += delegate {
-                try { Clipboard.SetText(view.Text); copy.Text = "已复制"; }
+                try { Clipboard.SetText(view.Text); copy.Text = Language.T("已复制"); }
                 catch (ExternalException) { view.Focus(); view.SelectAll(); }
             };
             layout.Controls.Add(count,0,0);
@@ -722,10 +754,10 @@ namespace AiHub {
 
         void Report(ToolRow row, string signal, string details, bool notify, string code = null, string logDetails = null) {
             string clean = RuntimeLog.Clean(details,code);
-            if (clean.Length == 0) clean = "接入失败，进程没有提供进一步的诊断信息。";
+            if (clean.Length == 0) clean = Language.T("接入失败，进程没有提供进一步的诊断信息。");
             bool newSignal = row.Signal != signal;
             if (newSignal || row.Error != clean)
-                runtimeLog.Append(row.Title,notify ? "错误" : "提示",logDetails == null ? clean : RuntimeLog.Clean(logDetails,code));
+                runtimeLog.Append(row.Title,notify ? Language.T("错误") : Language.T("提示"),logDetails == null ? clean : RuntimeLog.Clean(logDetails,code));
             row.Error = clean;
             row.Signal = signal;
             if (notify && newSignal && queuedAlerts.Add(row)) {
@@ -749,7 +781,7 @@ namespace AiHub {
             if (dialogOpen || closing || row.Error.Length == 0) return;
             dialogOpen = true;
             try {
-                using (var dialog = CreateDialog(row.Title + " · 接入错误",new Size(620,366),true)) {
+                using (var dialog = CreateDialog(row.Title + Language.T(" · 接入错误"),new Size(620,366),true)) {
                     dialog.MinimumSize = new Size(460,286);
                     var panel = new TableLayoutPanel { ColumnCount = 1, RowCount = 3, Dock = DockStyle.Fill,
                         Padding = new Padding(18,14,18,14), BackColor = Color.White };
@@ -757,17 +789,17 @@ namespace AiHub {
                     panel.RowStyles.Add(new RowStyle(SizeType.Percent,100));
                     panel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
                     panel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
-                    var heading = TextLabel("错误详情",14,true);
+                    var heading = TextLabel(Language.T("错误详情"),14,true);
                     heading.ForeColor = Red;
                     heading.Margin = new Padding(0,0,0,10);
-                    var details = new TextBox { Name = "errorDetails", AccessibleName = "错误详情",
+                    var details = new TextBox { Name = "errorDetails", AccessibleName = Language.T("错误详情"),
                         Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Both, WordWrap = false,
                         BackColor = Canvas, ForeColor = Ink, Dock = DockStyle.Fill, Margin = Padding.Empty,
-                        Text = "客户端  ·  " + row.Title + "\r\n服务端  ·  " + row.Origin + "\r\n\r\n" + row.Error };
-                    var close = new ActionButton("关闭",Color.Empty) { DialogResult = DialogResult.Cancel };
-                    var copy = new ActionButton("复制详情",Teal);
+                        Text = Language.T("客户端  ·  ") + row.Title + Language.T("\r\n服务端  ·  ") + row.Origin + "\r\n\r\n" + row.Error };
+                    var close = new ActionButton(Language.T("关闭"),Color.Empty) { DialogResult = DialogResult.Cancel };
+                    var copy = new ActionButton(Language.T("复制详情"),Teal) { Width = 124 };
                     copy.Click += delegate {
-                        try { Clipboard.SetText(details.Text); copy.Text = "已复制"; }
+                        try { Clipboard.SetText(details.Text); copy.Text = Language.T("已复制"); }
                         catch (ExternalException) { details.Focus(); details.SelectAll(); }
                     };
                     panel.Controls.Add(heading,0,0);
@@ -805,8 +837,8 @@ namespace AiHub {
                 await Task.Run(() => process.WaitForExit());
                 string result = stdout.Result.Trim().TrimStart('\uFEFF');
                 if (process.ExitCode != 0)
-                    throw new InvalidOperationException("接入脚本退出（" + script + "，退出码 " + process.ExitCode +
-                        "）。\r\n" + stderr.Result + (result.Length == 0 ? "" : "\r\n" + result));
+                    throw new InvalidOperationException(Language.T("接入脚本退出（") + script + Language.T("，退出码 ") + process.ExitCode +
+                        Language.T("）。\r\n") + stderr.Result + (result.Length == 0 ? "" : "\r\n" + result));
                 return json.Deserialize<Dictionary<string,object>>(result);
             }
         }
@@ -836,7 +868,7 @@ namespace AiHub {
         }
         async Task ReadInstallations() {
             detect.Enabled = false;
-            detect.Text = "检测中";
+            detect.Text = Language.T("检测中");
             try {
                 var installed = await Script(codex,"client-ui.ps1","-Action Detect");
                 if (closing) return;
@@ -844,11 +876,11 @@ namespace AiHub {
                 if (codex.Worker != null && !codex.Busy) RefreshRow(codex);
             } catch (Exception error) {
                 if (closing) return;
-                runtimeLog.Append("接入端","错误","无法检测安装状态。\r\n" + error.Message);
-                if (codex.Installation.Text != "已安装") codex.UpdateInstallation(null);
+                runtimeLog.Append(Language.T("接入端"),Language.T("错误"),Language.T("无法检测安装状态。\r\n") + error.Message);
+                if (codex.Installed != true) codex.UpdateInstallation(null);
             } finally {
                 if (!closing) {
-                    detect.Text = "重新检测";
+                    detect.Text = Language.T("重新检测");
                     detect.Enabled = true;
                 }
             }
@@ -876,27 +908,27 @@ namespace AiHub {
             return null;
         }
         void RefreshRow(ToolRow row) {
-            if (row.Loading) { row.UpdateStatus("读取中","正在读取本机绑定。",Muted,GrayTint); return; }
-            if (!row.Loaded) { row.UpdateStatus("读取失败","无法读取本机接入设置。",Red,RedTint); return; }
-            if (row.Busy) { row.UpdateStatus("连接中","正在检查接入并启动连接。",Amber,AmberTint); return; }
+            if (row.Loading) { row.UpdateStatus(Language.T("读取中"),Language.T("正在读取本机绑定。"),Muted,GrayTint); return; }
+            if (!row.Loaded) { row.UpdateStatus(Language.T("读取失败"),Language.T("无法读取本机接入设置。"),Red,RedTint); return; }
+            if (row.Busy) { row.UpdateStatus(Language.T("连接中"),Language.T("正在检查接入并启动连接。"),Amber,AmberTint); return; }
             if (row.Worker == null) {
-                if (row.Error.Length > 0) row.UpdateStatus("连接失败","打开错误详情查看失败原因。",Red,RedTint);
-                else if (row.Bound) row.UpdateStatus("已停止","已保存本机绑定，点击下方按钮即可连接。",Muted,GrayTint);
-                else row.UpdateStatus("未绑定","请使用网页中生成的一次性接入码绑定本机。",Muted,GrayTint);
+                if (row.Error.Length > 0) row.UpdateStatus(Language.T("连接失败"),Language.T("打开错误详情查看失败原因。"),Red,RedTint);
+                else if (row.Bound) row.UpdateStatus(Language.T("已停止"),Language.T("已保存本机绑定，点击下方按钮即可连接。"),Muted,GrayTint);
+                else row.UpdateStatus(Language.T("未绑定"),Language.T("请使用网页中生成的一次性接入码绑定本机。"),Muted,GrayTint);
                 return;
             }
             if (row.Worker.HasExited) {
                 var details = row.Worker.ExitDetails();
                 Report(row,"exit",details,true,logDetails:details.Split('\r')[0]);
                 StopWorker(row);
-                row.UpdateStatus("连接失败","接入进程已退出。",Red,RedTint);
+                row.UpdateStatus(Language.T("连接失败"),Language.T("接入进程已退出。"),Red,RedTint);
                 return;
             }
             var status = Heartbeat(row);
             if (status == null) {
                 if ((DateTime.UtcNow - row.Worker.Started).TotalSeconds > 20)
-                    Report(row,"timeout","20 秒内没有收到本机接入状态，仍在等待。",false);
-                row.UpdateStatus("连接中","正在等待本机接入进程。",Amber,AmberTint);
+                    Report(row,"timeout",Language.T("20 秒内没有收到本机接入状态，仍在等待。"),false);
+                row.UpdateStatus(Language.T("连接中"),Language.T("正在等待本机接入进程。"),Amber,AmberTint);
                 return;
             }
             if (!Flag(status,"connected")) {
@@ -905,27 +937,27 @@ namespace AiHub {
                 string message = Value(status,"message");
                 if (stopped) {
                     string cause = error.Length > 0 ? error : message.Length > 0 ? message :
-                        "连接已停止，请检查接入设置后重试。";
+                        Language.T("连接已停止，请检查接入设置后重试。");
                     Report(row,"relay-terminal",cause + "\r\n" + row.Worker.Output(),true,logDetails:cause);
                 } else if (error.Length > 0) {
                     Report(row,"relay",error,false);
                 }
-                row.UpdateStatus(stopped ? "连接失败" : error.Length > 0 ? "重连中" : "连接中",
-                    message.Length > 0 ? message : "正在连接聚合服务。",stopped ? Red : Amber,stopped ? RedTint : AmberTint);
+                row.UpdateStatus(stopped ? Language.T("连接失败") : error.Length > 0 ? Language.T("重连中") : Language.T("连接中"),
+                    message.Length > 0 ? Language.T(message) : Language.T("正在连接聚合服务。"),stopped ? Red : Amber,stopped ? RedTint : AmberTint);
                 return;
             }
             bool ready = Flag(status,row.Key);
             if (row.Signal == "relay" || row.Signal == "relay-terminal" || row.Signal == "timeout") {
-                runtimeLog.Append(row.Title,"信息","聚合服务连接已恢复。");
+                runtimeLog.Append(row.Title,Language.T("信息"),Language.T("聚合服务连接已恢复。"));
                 row.Error = row.Signal = "";
             }
             if (!ready) {
                 string local = Value(status,"localIssue");
-                row.UpdateStatus("等待桌面",local.Length > 0 ? local : row.DesktopHint,Amber,AmberTint);
+                row.UpdateStatus(Language.T("等待桌面"),local.Length > 0 ? Language.T(local) : Language.T("请打开 Codex 桌面版。"),Amber,AmberTint);
                 return;
             }
             row.UpdateInstallation(true);
-            row.UpdateStatus("在线","服务端已连接，桌面已就绪。",Green,GreenTint);
+            row.UpdateStatus(Language.T("在线"),Language.T("服务端已连接，桌面已就绪。"),Green,GreenTint);
         }
         static void StopWorker(ToolRow row) {
             var worker = row.Worker;
@@ -935,7 +967,7 @@ namespace AiHub {
         async Task Connect(ToolRow row, bool rebind) {
             if (!row.Loaded || row.Loading || row.Busy || closing) return;
             string origin = row.Origin;
-            string code = rebind || !row.Bound ? AskForCode(row,rebind,out origin) : "";
+                string code = rebind || !row.Bound ? AskForCode(row,rebind,out origin) : "";
             if (code == null || closing) return;
             row.Busy = true;
             row.Error = row.Signal = "";
@@ -948,7 +980,7 @@ namespace AiHub {
                     await ReadSettings(row,false,true);
                     if (closing || !row.Loaded) return;
                 }
-                runtimeLog.Append(row.Title,"信息",code.Length > 0 ? "绑定成功，正在启动接入进程。" : "正在启动接入进程。");
+                runtimeLog.Append(row.Title,Language.T("信息"),code.Length > 0 ? Language.T("绑定成功，正在启动接入进程。") : Language.T("正在启动接入进程。"));
                 row.Worker = new Worker((string)launch["node"],row.Key,row.Title,row.DataRoot,(string)launch["binary"],runtimeLog);
             } catch (Exception error) {
                 if (!closing) Report(row,"connect",error.Message,true,code);

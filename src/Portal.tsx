@@ -1,3 +1,5 @@
+import { LanguageSwitch } from "./LanguageSwitch";
+import { tr, locale, useLanguage } from "./i18n.ts";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -60,14 +62,14 @@ const currentToolInUrl = (): ToolId => {
 const toolReady = (d: Device, tool: ToolId) => d.toolReady?.[tool] ?? (tool === "codex" && d.ready);
 const toolKey = (device: string, tool: ToolId) => device + ":" + tool;
 const deviceState = (d: Device, tool: ToolId) =>
-  d.upgradeRequired ? "接入包需要升级" : !d.connected ? "Codex 离线" : toolReady(d, tool) ? "在线" : toolLabels[tool] + " 未就绪";
+  d.upgradeRequired ? tr("接入包需要升级") : !d.connected ? tr("Codex 离线") : toolReady(d, tool) ? tr("在线") : toolLabels[tool] + tr(" 未就绪");
 function tabState(d: Device, tool: ToolId, unstable: boolean) {
-  if (d.upgradeRequired) return { tone: "waiting", label: "需升级" };
-  if (!d.connected) return { tone: "offline", label: "离线" };
-  if (unstable) return { tone: "waiting", label: "重连中" };
-  return toolReady(d, tool) ? { tone: "ready", label: "在线" } : { tone: "waiting", label: "未就绪" };
+  if (d.upgradeRequired) return { tone: "waiting", label: tr("需升级") };
+  if (!d.connected) return { tone: "offline", label: tr("离线") };
+  if (unstable) return { tone: "waiting", label: tr("重连中") };
+  return toolReady(d, tool) ? { tone: "ready", label: tr("在线") } : { tone: "waiting", label: tr("未就绪") };
 }
-const reason = (e: unknown) => (e instanceof Error ? e.message : "请求失败");
+const reason = (e: unknown) => (e instanceof Error ? e.message : tr("请求失败"));
 function Credentials({
   submit,
 }: {
@@ -97,7 +99,7 @@ function Credentials({
       }}
     >
       <label>
-        账号
+        {tr("账号")}
         <input
           name="name"
           autoFocus
@@ -107,7 +109,7 @@ function Credentials({
         />
       </label>
       <label>
-        密码
+        {tr("密码")}
         <input
           name="password"
           type="password"
@@ -119,12 +121,13 @@ function Credentials({
       </label>
       {error && <p role="alert">{error}</p>}
       <button className="portalButton" disabled={busy}>
-        登录
+        {tr("登录")}
       </button>
     </form>
   );
 }
 function Portal() {
+  useLanguage();
   const [account, setAccount] = useState<User | null | undefined>();
   const [failure, setFailure] = useState("");
   const check = () =>
@@ -149,6 +152,7 @@ function Portal() {
     );
   return (
     <div className="portalLanding">
+      <LanguageSwitch />
       <div className="loginPanel">
         <div className="loginBrand">
           <img src="/mark.svg?v=3" alt="" width="44" height="44" />
@@ -162,8 +166,8 @@ function Portal() {
           />
         ) : (
           <p role="status">
-            {failure || "正在连接…"}{" "}
-            {failure && <button onClick={() => void check()}>重试</button>}
+            {failure || tr("正在连接…")}{" "}
+            {failure && <button onClick={() => void check()}>{tr("重试")}</button>}
           </p>
         )}
       </div>
@@ -188,7 +192,7 @@ function panelFromUrl(params = new URLSearchParams(location.search)): PortalPane
 function Dashboard({ user, exit }: { user: User; exit: () => void }) {
   usePushFocus(user.id);
   const [fullscreen, setFullscreen] = useState(() => Boolean(document.fullscreenElement));
-  const fullscreenLabel = fullscreen ? "退出全屏" : "全屏";
+  const fullscreenLabel = fullscreen ? tr("退出全屏") : tr("全屏");
   const [devices, setDevices] = useState<Device[] | null>(null);
   const [incomingAgents, setIncomingAgents] = useState<IncomingAgentGrant[] | null>(null);
   const [tabOrder, setTabOrder] = useState<string[]>([]);
@@ -222,7 +226,7 @@ function Dashboard({ user, exit }: { user: User; exit: () => void }) {
       if (document.fullscreenElement) await document.exitFullscreen();
       else await document.documentElement.requestFullscreen();
     } catch {
-      setError("无法切换全屏，请试试 Chrome 的 F11 快捷键。");
+      setError(tr("无法切换全屏，请试试 Chrome 的 F11 快捷键。"));
     }
   }
   const alive = useRef(true),
@@ -244,7 +248,7 @@ function Dashboard({ user, exit }: { user: User; exit: () => void }) {
     }))), ...[...sharedDevices].map(([key, grant]) => ({
       key, label: grant.name, icon: toolIcons[grant.tool], tool: toolLabels[grant.tool], shared: true as const, grant,
     })), ...websites.map(website => ({
-      key: "web:" + website.id, label: website.title, tool: "网址", website,
+      key: "web:" + website.id, label: website.title, tool: tr("网址"), website,
     }))], tabOrder);
   useEffect(() => {
     tabBar.current?.querySelector('[aria-current="page"]')?.scrollIntoView({ block: "nearest", inline: "nearest" });
@@ -442,7 +446,7 @@ function Dashboard({ user, exit }: { user: User; exit: () => void }) {
   return (
     <div className="portalShell" data-reconnecting={reconnecting} data-connection={phase}>
       <header className="deviceBar">
-        <nav className="deviceTabs" aria-label="我的标签页" ref={tabBar}>
+        <nav className="deviceTabs" aria-label={tr("我的标签页")} ref={tabBar}>
           {tabs.map(tab => {
             const { key } = tab;
             if ("website" in tab) return <button key={key} title={tab.label + " · " + new URL(tab.website.url).host}
@@ -456,19 +460,19 @@ function Dashboard({ user, exit }: { user: User; exit: () => void }) {
             const activeShare = panel?.kind === "agent" && sharedTabKey(panel.device, panel.tool) === key;
             if ("grant" in tab) return <button key={key}
               aria-current={activeShare ? "page" : undefined}
-              aria-label={tab.label + " · " + tab.tool + " · 共享"} title={tab.label + " · " + tab.grant.ownerName + " 共享"}
+              aria-label={tab.label + " · " + tab.tool + tr(" · 共享")} title={tab.label + " · " + tab.grant.ownerName + tr(" 共享")}
               onClick={() => {
                 if (!activeShare) openAgent(tab.grant);
               }}>
               <img className="deviceToolIcon" data-tool={tab.grant.tool} src={tab.icon} alt="" />
               <span className="deviceLabel">{tab.label}</span>
               <span className="deviceStatus" data-tone={failed ? "offline" : unstable ? "waiting" : tab.grant.online ? "ready" : "offline"}>
-                {failed ? "连接异常" : unstable ? "重连中" : "共享"}
+                {failed ? tr("连接异常") : unstable ? tr("重连中") : tr("共享")}
               </span>
             </button>;
             const { device: d, deviceTool } = tab;
             const state = failed && d.connected && !d.upgradeRequired
-              ? { tone: "offline", label: "连接异常" } : tabState(d, deviceTool, unstable);
+              ? { tone: "offline", label: tr("连接异常") } : tabState(d, deviceTool, unstable);
             return (
             <button
               key={key}
@@ -490,12 +494,12 @@ function Dashboard({ user, exit }: { user: User; exit: () => void }) {
           })}
         </nav>
         {phase === "failed" && <button className="retryConnection" onClick={retryConnection}
-          aria-label="连接异常，立即重试">重试</button>}
+          aria-label={tr("连接异常，立即重试")}>{tr("重试")}</button>}
         <button
           className="barIcon"
           onClick={() => show("settings")}
-          aria-label="设置"
-          title="设置"
+          aria-label={tr("设置")}
+          title={tr("设置")}
           aria-haspopup="dialog"
           aria-expanded={dialog === "settings"}
         >
@@ -504,7 +508,7 @@ function Dashboard({ user, exit }: { user: User; exit: () => void }) {
       </header>
       {error && (
         <div role="alert" className="portalAlert">
-          {error} <button onClick={() => void refresh()}>重试</button>
+          {error} <button onClick={() => void refresh()}>{tr("重试")}</button>
         </div>
       )}
       {/* Keep frames in storage order. Moving iframe DOM nodes when tabs are sorted reloads them. */}
@@ -517,10 +521,10 @@ function Dashboard({ user, exit }: { user: User; exit: () => void }) {
         </div>
       ) : panel?.kind === "website" ?
         site ? null :
-          <div className="portalEmpty"><p role="status">正在读取网址…</p></div> :
+          <div className="portalEmpty"><p role="status">{tr("正在读取网址…")}</p></div> :
         panel?.kind === "agent" ?
-        incomingAgents === null ? <div className="portalEmpty"><p role="status">正在读取共享智能体…</p></div> :
-        fullGrant ? <div className="portalEmpty"><MonitorOff /><h1>{fullGrant.name}</h1><p role="status">共享智能体离线或工具未就绪</p></div> :
+        incomingAgents === null ? <div className="portalEmpty"><p role="status">{tr("正在读取共享智能体…")}</p></div> :
+        fullGrant ? <div className="portalEmpty"><MonitorOff /><h1>{fullGrant.name}</h1><p role="status">{tr("共享智能体离线或工具未就绪")}</p></div> :
         <SharedAgentPanel key={sharedTabKey(panel.device, panel.tool)} account={user.id}
           grants={agentGrants}
           grantId={panel.grant} thread={panel.thread} select={(grant, thread = "") =>
@@ -535,23 +539,23 @@ function Dashboard({ user, exit }: { user: User; exit: () => void }) {
           {current ? <MonitorOff /> : <Network />}
           <h1>
             {!devices
-              ? phase === "failed" ? "连接异常，请检查网络" : reconnecting ? "网络不稳定，正在重连…" : "正在读取 Codex 列表…"
+              ? phase === "failed" ? tr("连接异常，请检查网络") : reconnecting ? tr("网络不稳定，正在重连…") : tr("正在读取 Codex 列表…")
               : current
                 ? current.name
                 : devices.length
-                  ? "请选择 Codex"
-                  : "添加第一个 Codex"}
+                  ? tr("请选择 Codex")
+                  : tr("添加第一个 Codex")}
           </h1>
           {current ? (
             current.upgradeRequired ? (
-              <><p>请下载新版接入包，在原主机上运行并沿用已有绑定。</p><ClientDownloads /></>
-            ) : <p>{deviceState(current, tool)} · 最后在线 {new Date(current.lastSeen).toLocaleString()}</p>
+              <><p>{tr("请下载新版接入包，在原主机上运行并沿用已有绑定。")}</p><ClientDownloads /></>
+            ) : <p>{deviceState(current, tool)} {tr("· 最后在线")} {new Date(current.lastSeen).toLocaleString(locale())}</p>
           ) : devices && !devices.length ? (
             <>
-              <p>在 Windows 上运行接入包，即可连接 Codex 桌面版。</p>
+              <p>{tr("在 Windows 上运行接入包，即可连接 Codex 桌面版。")}</p>
               <button className="portalButton" onClick={add} disabled={busy}>
                 <Plus size={17} />
-                添加Codex
+                {tr("添加Codex")}
               </button>
             </>
           ) : null}
@@ -560,24 +564,24 @@ function Dashboard({ user, exit }: { user: User; exit: () => void }) {
       {dialog === "settings" && <SettingsMenu account={user.name} close={() => show("")}
         changePassword={() => show("password")} logout={() => { show(""); void logout(); }}>
         <button aria-current={panel?.kind === "incoming" ? "page" : undefined} onClick={() => openShared()}>
-          <Inbox size={17} aria-hidden="true" />别人共享
+          <Inbox size={17} aria-hidden="true" />{tr("别人共享")}
         </button>
         <button aria-current={panel?.kind === "sent" ? "page" : undefined} onClick={() => openPanel({ kind: "sent", category: "agents" })}>
-          <Send size={17} aria-hidden="true" />我共享的
+          <Send size={17} aria-hidden="true" />{tr("我共享的")}
         </button>
         <button className="settingsMenuDivider" onClick={add} disabled={busy}>
-          <Plus size={17} aria-hidden="true" />添加Codex
+          <Plus size={17} aria-hidden="true" />{tr("添加Codex")}
         </button>
-        <button onClick={() => show("website-add")}><Globe size={17} aria-hidden="true" />添加网址</button>
-        {site && <button onClick={() => show("website-edit")}><Pencil size={17} aria-hidden="true" />编辑网址</button>}
+        <button onClick={() => show("website-add")}><Globe size={17} aria-hidden="true" />{tr("添加网址")}</button>
+        {site && <button onClick={() => show("website-edit")}><Pencil size={17} aria-hidden="true" />{tr("编辑网址")}</button>}
         {current && <button onClick={() => show("device")}>
-          <Laptop size={17} aria-hidden="true" />Codex 设置
+          <Laptop size={17} aria-hidden="true" />{tr("Codex 设置")}
         </button>}
         {current && <button onClick={() => show("agent-share")}>
-          <Share2 size={17} aria-hidden="true" />共享智能体
+          <Share2 size={17} aria-hidden="true" />{tr("共享智能体")}
         </button>}
-        <button onClick={() => show("tab-order")}><ListOrdered size={17} aria-hidden="true" />调整标签顺序</button>
-        <button onClick={() => show("notifications")}><Bell size={17} aria-hidden="true" />消息通知</button>
+        <button onClick={() => show("tab-order")}><ListOrdered size={17} aria-hidden="true" />{tr("调整标签顺序")}</button>
+        <button onClick={() => show("notifications")}><Bell size={17} aria-hidden="true" />{tr("消息通知")}</button>
         {document.fullscreenEnabled && <button onClick={() => { show(""); void toggleFullscreen(); }}>
           {fullscreen ? <Minimize size={17} aria-hidden="true" /> : <Maximize size={17} aria-hidden="true" />}
           {fullscreenLabel}
@@ -616,9 +620,9 @@ function Dashboard({ user, exit }: { user: User; exit: () => void }) {
         <Modal
           title={
             {
-              add: "添加Codex",
-              device: "Codex 设置",
-              revoke: "解除绑定",
+              add: tr("添加Codex"),
+              device: tr("Codex 设置"),
+              revoke: tr("解除绑定"),
             }[dialog]
           }
           close={() => {
@@ -645,7 +649,7 @@ function Dashboard({ user, exit }: { user: User; exit: () => void }) {
                   }}
                 >
                   <label>
-                    Codex 名称
+                    {tr("Codex 名称")}
                     <input
                       value={name}
                       maxLength={64}
@@ -654,28 +658,28 @@ function Dashboard({ user, exit }: { user: User; exit: () => void }) {
                     />
                   </label>
                   <button className="portalButton" disabled={busy}>
-                    保存名称
+                    {tr("保存名称")}
                   </button>
                   <button
                     className="plainButton danger"
                     type="button"
                     onClick={() => show("revoke")}
                   >
-                    解除此 Codex 的绑定
+                    {tr("解除此 Codex 的绑定")}
                   </button>
                 </form>
               )}
-              {current && <section aria-label="更新接入端">
-                <h3>更新接入端</h3>
+              {current && <section aria-label={tr("更新接入端")}>
+                <h3>{tr("更新接入端")}</h3>
                 <dl className="clientVersions">
-                  <div><dt>{current.connected ? "当前版本" : "上次上报版本"}</dt><dd>{current.clientVersion || "未上报"}</dd></div>
-                  <div><dt>最新版本</dt><dd>{latestVersion || "未知"}</dd></div>
+                  <div><dt>{current.connected ? tr("当前版本") : tr("上次上报版本")}</dt><dd>{current.clientVersion || tr("未上报")}</dd></div>
+                  <div><dt>{tr("最新版本")}</dt><dd>{latestVersion || tr("未知")}</dd></div>
                 </dl>
                 <p className="pairIntro" role="status">
                   {current.updateAvailable || current.upgradeRequired
-                    ? <><strong>有新版本可更新。</strong> 在原主机退出旧版，解压并运行新版接入包。</>
-                    : current.clientVersion === latestVersion && latestVersion ? "已是最新版本。"
-                    : !current.clientVersion ? "更新并连接新版接入端后，即可显示版本。" : "当前客户端版本高于服务器提供的版本。"}
+                    ? <><strong>{tr("有新版本可更新。")}</strong> {tr("在原主机退出旧版，解压并运行新版接入包。")}</>
+                    : current.clientVersion === latestVersion && latestVersion ? tr("已是最新版本。")
+                    : !current.clientVersion ? tr("更新并连接新版接入端后，即可显示版本。") : tr("当前客户端版本高于服务器提供的版本。")}
                 </p>
                 <ClientDownloads />
               </section>}
@@ -684,8 +688,7 @@ function Dashboard({ user, exit }: { user: User; exit: () => void }) {
           {dialog === "revoke" && current && (
             <>
               <p>
-                解除「{current.name}
-                」的绑定后，远程连接会关闭。再次连接需要新的接入码。
+                {tr("解除「{0}」的绑定后，远程连接会关闭。再次连接需要新的接入码。", current.name)}
               </p>
               <button
                 className="portalButton danger"
@@ -705,7 +708,7 @@ function Dashboard({ user, exit }: { user: User; exit: () => void }) {
                   })
                 }
               >
-                确认解除绑定
+                {tr("确认解除绑定")}
               </button>
             </>
           )}

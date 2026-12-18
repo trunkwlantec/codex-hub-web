@@ -1,3 +1,4 @@
+import { tr } from "./i18n.ts";
 import { CheckCircle2, CircleHelp, Send, ShieldAlert } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { CodexAttention } from "../shared/codex-attention";
@@ -62,7 +63,7 @@ export function DesktopQuestions({ questions, thread, turn, finished, disabled, 
       setError("");
       if (active()) refresh();
     } else {
-      setError(result.message || "未能发送，请重试");
+      setError(tr(result.message || "未能发送，请重试"));
     }
   }
 
@@ -83,7 +84,7 @@ export function DesktopQuestions({ questions, thread, turn, finished, disabled, 
       } catch (e) {
         if (life.signal.aborted) return;
         if ((e as {status?: number}).status === 404 && ++missing >= 3) {
-          accept({state: "rejected", message: "未找到发送记录，请核对会话后重试"}, id);
+          accept({state: "rejected", message: tr("未找到发送记录，请核对会话后重试")}, id);
           return;
         }
       }
@@ -105,7 +106,7 @@ export function DesktopQuestions({ questions, thread, turn, finished, disabled, 
       if (current.thread.id !== thread || current.turns[0]?.id !== turn ||
           current.turns[0]?.status !== (finished ? "completed" : "inProgress") ||
           questionKey(current.desktopQuestions || []) !== questionKey(questions)) {
-        setError("问题已更新，请核对后再回答");
+        setError(tr("问题已更新，请核对后再回答"));
         refresh();
         return;
       }
@@ -116,7 +117,7 @@ export function DesktopQuestions({ questions, thread, turn, finished, disabled, 
       accept(result, id);
     } catch (e) {
       const status = (e as {status?: number}).status;
-      const message = e instanceof Error ? e.message : "发送失败，请重试";
+      const message = e instanceof Error ? e.message : tr("发送失败，请重试");
       if (sessionStorage.getItem(key + ":pending") !== id) setError(message);
       else if (status && status >= 400 && status < 500 && status !== 408)
         accept({state: "rejected", message}, id);
@@ -129,9 +130,9 @@ export function DesktopQuestions({ questions, thread, turn, finished, disabled, 
   return <details className="desktopQuestions" open={!finished && !sent} data-sent={sent}>
     <summary>
       {sent ? <CheckCircle2 size={17} /> : <CircleHelp size={17} />}
-      <strong aria-live="polite">{sent ? "回答已发送到会话" : finished ? "本轮已结束 · 查看问题" :
-        grantId ? "等待智能体所有者回答" : "请回答以下问题"}</strong>
-      {editable && <span>已答 {count}/{total}</span>}
+      <strong aria-live="polite">{sent ? tr("回答已发送到会话") : finished ? tr("本轮已结束 · 查看问题") :
+        grantId ? tr("等待智能体所有者回答") : tr("请回答以下问题")}</strong>
+      {editable && <span>{tr("已答")} {count}/{total}</span>}
     </summary>
     {editable ? <>
       <div className="desktopQuestionList" key={index}>
@@ -142,35 +143,35 @@ export function DesktopQuestions({ questions, thread, turn, finished, disabled, 
               <input type="radio" name={"answer-" + index} checked={draft.choice === j}
                 onChange={() => update({...draft, choice: j})} />{option}
             </label>)}
-          <textarea rows={2} maxLength={8000} aria-label={question.title + " · 自行填写"}
-            placeholder={question.options.length ? "或输入自己的回答…" : "输入回答…"}
+          <textarea rows={2} maxLength={8000} aria-label={question.title + tr(" · 自行填写")}
+            placeholder={question.options.length ? tr("或输入自己的回答…") : tr("输入回答…")}
             value={draft.text} onFocus={() => { if (draft.choice != null) update({text: draft.text}); }}
             onChange={e => update({text: e.target.value})} />
         </fieldset>
       </div>
       <div className="desktopQuestionActions">
         <span role="status" className={error ? "answerError" : ""}>
-          {busy ? "正在发送…" : pending ? "正在核对发送结果…" : error ||
-            (finished ? "发送回答将在当前会话开启新一轮对话" : "问答将合并为一条消息发到当前会话")}
+          {busy ? tr("正在发送…") : pending ? tr("正在核对发送结果…") : error ||
+            (finished ? tr("发送回答将在当前会话开启新一轮对话") : tr("问答将合并为一条消息发到当前会话"))}
         </span>
-        {index > 0 && <button onClick={() => setIndex(index - 1)}>上一题</button>}
+        {index > 0 && <button onClick={() => setIndex(index - 1)}>{tr("上一题")}</button>}
         {index < total - 1 ?
-          <button className="primary" disabled={!answers[index]} onClick={() => setIndex(index + 1)}>下一题</button> :
+          <button className="primary" disabled={!answers[index]} onClick={() => setIndex(index + 1)}>{tr("下一题")}</button> :
           <button className="primary" disabled={disabled || locked || count !== total} onClick={() => void submit()}>
-            <Send size={14} />发送回答
+            <Send size={14} />{tr("发送回答")}
           </button>}
       </div>
     </> : <div className="desktopQuestionList">
       {questions.map((q, i) => <section key={i}><strong>{i + 1}. {q.title}</strong>
         {!sent && q.options.length > 0 && <ul>{q.options.map((option, j) => <li key={j}>{option}</li>)}</ul>}
       </section>)}
-      {sent && <span>已通过普通消息回答，桌面提问卡片可能仍会显示。</span>}
+      {sent && <span>{tr("已通过普通消息回答，桌面提问卡片可能仍会显示。")}</span>}
     </div>}
   </details>;
 }
 
 export function CodexAttentionBadge({ kind }: { kind: CodexAttention }) {
-  const label = kind === "approval" ? "等待审批" : "等待输入";
+  const label = kind === "approval" ? tr("等待审批") : tr("等待输入");
   const Icon = kind === "approval" ? ShieldAlert : CircleHelp;
   return <span className="codexAttentionBadge" role="img" aria-label={label} title={label}><Icon size={16} aria-hidden="true" /></span>;
 }
@@ -183,9 +184,9 @@ export function CodexAttentionNotice({ kind, canAnswer = false, shared = false, 
   return <div className="codexAttentionNotice" role="status">
     <Icon size={18} aria-hidden="true" />
     <div>
-      <strong>{approval ? "Codex 正在等待审批" : "Codex 正在等待回答"}</strong>
-      <span>{approval && managedApproval ? "正在同步待审批的操作。" : canAnswer && !approval ? "请在下方填写并提交回答。" : shared ?
-        "请让会话所有者处理原会话中的提示。" : approval ? "请在运行该会话的 Codex 桌面端审批。" : "请在运行该会话的 Codex 桌面端回答。"}</span>
+      <strong>{approval ? tr("Codex 正在等待审批") : tr("Codex 正在等待回答")}</strong>
+      <span>{approval && managedApproval ? tr("正在同步待审批的操作。") : canAnswer && !approval ? tr("请在下方填写并提交回答。") : shared ?
+        tr("请让会话所有者处理原会话中的提示。") : approval ? tr("请在运行该会话的 Codex 桌面端审批。") : tr("请在运行该会话的 Codex 桌面端回答。")}</span>
     </div>
   </div>;
 }

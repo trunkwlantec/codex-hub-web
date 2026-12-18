@@ -1,3 +1,4 @@
+import { tr, locale } from "./i18n.ts";
 import { codexThreadRunning, type CodexAttention } from "../shared/codex-attention";
 
 export interface Project {
@@ -153,7 +154,7 @@ export async function api<T = any>(
   );
   if (!res.ok) {
     const data = await res.json().catch(() => ({}));
-    throw Object.assign(new Error(data.error || "请求失败"), {
+    throw Object.assign(new Error(tr(data.error || "请求失败")), {
       status: res.status,
     });
   }
@@ -177,7 +178,7 @@ export async function allThreads(archived: boolean, request = api, keepReading =
     const page = await threadPage(archived, cursor, request);
     page.threads.forEach((t) => rows.set(t.id, t));
     cursor = page.nextCursor;
-    if (cursor && seen.has(cursor)) throw new Error("会话列表分页无效");
+    if (cursor && seen.has(cursor)) throw new Error(tr("会话列表分页无效"));
     if (cursor) seen.add(cursor);
   } while (cursor && keepReading());
   return [...rows.values()];
@@ -188,8 +189,8 @@ export function running(t?: Thread) {
 export function when(n: number) {
   const d = new Date(n > 1e12 ? n : n * 1000);
   return d.toDateString() === new Date().toDateString()
-    ? d.toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit" })
-    : d.toLocaleDateString("zh-CN", { month: "short", day: "numeric" });
+    ? d.toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" })
+    : d.toLocaleDateString(locale(), { month: "short", day: "numeric" });
 }
 export function requestId() {
   if (typeof crypto.randomUUID === "function") return crypto.randomUUID();
@@ -210,16 +211,16 @@ export function requestId() {
 export async function enablePush(publicKey: string) {
   if (!window.isSecureContext)
     throw new Error(
-      "当前通过私有 IP 访问，任务消息会显示在站内。锁屏推送需要 HTTPS。",
+      tr("当前通过私有 IP 访问，任务消息会显示在站内。锁屏推送需要 HTTPS。"),
     );
   if (
     !("serviceWorker" in navigator) ||
     !("PushManager" in window) ||
     !("Notification" in window)
   )
-    throw new Error("此浏览器不支持推送。iPhone 请先将网页添加到主屏幕。");
+    throw new Error(tr("此浏览器不支持推送。iPhone 请先将网页添加到主屏幕。"));
   if ((await Notification.requestPermission()) !== "granted")
-    throw new Error("请在系统设置中允许通知");
+    throw new Error(tr("请在系统设置中允许通知"));
   const reg = await navigator.serviceWorker.ready;
   const bytes = Uint8Array.from(
     atob(publicKey.replace(/-/g, "+").replace(/_/g, "/")),

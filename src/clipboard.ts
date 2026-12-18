@@ -1,3 +1,4 @@
+import { tr } from "./i18n.ts";
 import type { ClipboardEvent } from "react";
 
 export const codexAccept = ".png,.jpg,.jpeg,.webp,.gif,.doc,.docx,.pdf,.xlsx,.md,.markdown,.txt,.html,.zip";
@@ -21,7 +22,7 @@ export function pasteAttachments(event: ClipboardEvent<HTMLTextAreaElement>, att
     ? normalized.filter(file => extensions.has(file.name.slice(file.name.lastIndexOf(".")).toLowerCase()))
     : normalized;
   if (selected.length) attach(selected);
-  if (selected.length < files.length) reportUnsupported?.(`已跳过 ${files.length - selected.length} 个不支持的文件，请查看附件选择器中的支持格式。`);
+  if (selected.length < files.length) reportUnsupported?.(tr("已跳过 {0} 个不支持的文件，请查看附件选择器中的支持格式。", files.length - selected.length));
 }
 
 export async function copyText(text: string) {
@@ -36,7 +37,7 @@ export async function copyText(text: string) {
   (previous?.closest("dialog[open]") ?? document.body).append(field);
   try {
     field.select();
-    if (!document.execCommand("copy")) throw Error("请选中文字后手动复制");
+    if (!document.execCommand("copy")) throw Error(tr("请选中文字后手动复制"));
   } finally {
     field.remove();
     if (previous instanceof HTMLElement) previous.focus({ preventScroll: true });

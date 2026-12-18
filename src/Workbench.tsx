@@ -1,3 +1,5 @@
+import { LanguageSwitch } from "./LanguageSwitch";
+import { tr, useLanguage } from "./i18n.ts";
 import { useState, useRef, useEffect, useLayoutEffect, useCallback, useMemo, Fragment } from "react";
 import { Modal } from "./Modal";
 import { codexAccept, pasteAttachments } from "./clipboard";
@@ -68,7 +70,7 @@ import "./style.css";
 
 const blank: Health = {
   online: false,
-  error: "正在连接桌面",
+  error: tr("正在连接桌面"),
   lastSync: 0,
   revision: 0,
   tools: [],
@@ -93,6 +95,7 @@ function matchingItems(detail: Detail | null, text: string) {
 }
 
 export function Workbench() {
+  useLanguage();
   const { api, base, prefix, device, grantId, onConnectionChange } = useWorkspace();
   const queryParams = new URLSearchParams(location.search);
   const initial = queryParams.get("thread"),
@@ -278,7 +281,7 @@ export function Workbench() {
   const settings = detail?.thread.id === id ? detail.thread : thread;
   const model = modelChoice.model || settings?.model;
   const modelName = modelLabel(
-    catalog.models.find((m) => m.id === model)?.name || model || "桌面默认",
+    catalog.models.find((m) => m.id === model)?.name || model || tr("桌面默认"),
   );
   const level = effortLabel(
     modelChoice.model ? modelChoice.thinking : settings?.reasoningEffort,
@@ -421,7 +424,7 @@ export function Workbench() {
           clearTimeout(deadline);
           trackConnection("stream", true);
           warning ??= setTimeout(() =>
-            setHealth(h => ({ ...h, online: false, error: "连接中断，正在重连" })), 3000);
+            setHealth(h => ({ ...h, online: false, error: tr("连接中断，正在重连") })), 3000);
           retry = setTimeout(connect, delay);
           delay = Math.min(delay * 2, 8000);
         };
@@ -681,7 +684,7 @@ export function Workbench() {
     setMenu(false);
     setBusy(true);
     setModal("");
-    if (action === "delete") setFeedback("等待在 Codex 桌面确认删除");
+    if (action === "delete") setFeedback(tr("等待在 Codex 桌面确认删除"));
     const key = idRef.current,
       reqId = action === "executePlan" ? String(extra.planTurn) : requestId();
     const payload = { id: reqId, action, threadId: key, ...extra };
@@ -732,13 +735,13 @@ export function Workbench() {
   }
   async function attach(list: FileList | File[] | null) {
     if (!list?.length) return;
-    if (!health.online) return setFeedback("智能体离线，暂时无法上传附件");
-    if (uploading) return setFeedback("正在上传附件，请稍后再试");
+    if (!health.online) return setFeedback(tr("智能体离线，暂时无法上传附件"));
+    if (uploading) return setFeedback(tr("正在上传附件，请稍后再试"));
     setUploading(true);
     try {
-      if (files.length + list.length > 6) throw new Error("每次最多 6 个附件");
+      if (files.length + list.length > 6) throw new Error(tr("每次最多 6 个附件"));
       for (const file of Array.from(list)) {
-        if (file.size > 20 * 1024 * 1024) throw new Error("单个附件上限 20 MB");
+        if (file.size > 20 * 1024 * 1024) throw new Error(tr("单个附件上限 20 MB"));
         const data = new FormData();
         data.append("file", file);
         const f = await withPreview(file, api<FileRef>("uploads", data));
@@ -767,10 +770,10 @@ export function Workbench() {
     const pendingInput = t.id === id ? attention : codexAttention(t);
     const hasUnread = !grantId && t.readState ? t.readState.unread : !!unread?.[t.id];
     return <>
-      {health.online && pendingInput ? <CodexAttentionBadge kind={pendingInput} /> : health.online && running(t) && <span role="img" aria-label="正在处理" title="正在处理" className="processingBadge">
+      {health.online && pendingInput ? <CodexAttentionBadge kind={pendingInput} /> : health.online && running(t) && <span role="img" aria-label={tr("正在处理")} title={tr("正在处理")} className="processingBadge">
         <LoaderCircle size={15} className="spin" aria-hidden="true" />
       </span>}
-      {hasUnread && <span role="img" aria-label="有未读消息" title="有未读消息" className="threadUnread" />}
+      {hasUnread && <span role="img" aria-label={tr("有未读消息")} title={tr("有未读消息")} className="threadUnread" />}
     </>;
   }
   function listRow(t: Thread) {
@@ -780,10 +783,10 @@ export function Workbench() {
           <MessageSquare size={17} />
         </span>
         <span>
-          <strong>{t.title || "未命名会话"}</strong>
+          <strong>{t.title || tr("未命名会话")}</strong>
           <small>
             {projects.find((p) => p.projectId === t.projectId)?.label ||
-              "无项目"}
+              tr("无项目")}
           </small>
         </span>
         {indicators(t)}
@@ -799,7 +802,7 @@ export function Workbench() {
       onClick={() => open(t.id)}
       title={t.title}
     >
-      <span>{t.title || "未命名会话"}</span>
+      <span>{t.title || tr("未命名会话")}</span>
       {indicators(t)}
     </button>
   );
@@ -828,8 +831,8 @@ export function Workbench() {
             <span>{label}</span>
           </button>
           <button
-            title="在此项目新建"
-            aria-label={"在" + label + "新建会话"}
+            title={tr("在此项目新建")}
+            aria-label={tr("在{0}新建会话", label)}
             onClick={() => open(null, key || null)}
           >
             <Plus size={15} />
@@ -849,7 +852,7 @@ export function Workbench() {
                   })
                 }
               >
-                {expanded.has(key) ? "收起" : "查看全部 " + rows.length + " 条"}
+                {expanded.has(key) ? tr("收起") : tr("查看全部 {0} 条", rows.length)}
               </button>
             )}
           </>
@@ -859,7 +862,7 @@ export function Workbench() {
   }
   const title =
     thread?.title ||
-    (scope === "archive" ? "已归档会话" : project ? "新会话" : "工作台");
+    (scope === "archive" ? tr("已归档会话") : project ? tr("新会话") : tr("工作台"));
   return (
     <div
       className={
@@ -868,7 +871,7 @@ export function Workbench() {
     >
       {drawer && (
         <button
-          aria-label="收起导航"
+          aria-label={tr("收起导航")}
           className="scrim"
           onClick={() => setDrawer(false)}
         />
@@ -881,15 +884,15 @@ export function Workbench() {
           </b>
           <button
             className="icon sidebarSearch"
-            title="搜索会话"
-            aria-label="搜索会话"
+            title={tr("搜索会话")}
+            aria-label={tr("搜索会话")}
             onClick={() => show("search")}
           >
             <Search size={16} />
           </button>
           <button
             className="icon"
-            title="收起侧栏"
+            title={tr("收起侧栏")}
             onClick={() => {
               setSlim(true);
               setDrawer(false);
@@ -901,7 +904,7 @@ export function Workbench() {
         <div className="primaryNav">
           <button onClick={() => open(null)}>
             <SquarePen />
-            新建会话
+            {tr("新建会话")}
           </button>
           <button
             onClick={() => {
@@ -910,7 +913,7 @@ export function Workbench() {
             }}
           >
             <Archive />
-            已归档
+            {tr("已归档")}
           </button>
         </div>
         <div className="tree">
@@ -918,7 +921,7 @@ export function Workbench() {
             <>
               <div className="caption">
                 <Pin size={12} />
-                置顶
+                {tr("置顶")}
               </div>
               {active
                 .filter((t) => t.pinned >= 0)
@@ -926,7 +929,7 @@ export function Workbench() {
                 .map(nav)}
             </>
           )}
-          <div className="caption">项目</div>
+          <div className="caption">{tr("项目")}</div>
           {projects.map((p) =>
             folder(
               p.projectId,
@@ -939,21 +942,22 @@ export function Workbench() {
           ) &&
             folder(
               "",
-              "其他会话",
+              tr("其他会话"),
               active.filter(
                 (t) => !projects.some((p) => p.projectId === t.projectId),
               ),
             )}
           {active.length > 0 && (
             <>
-              <div className="caption">最近</div>
+              <div className="caption">{tr("最近")}</div>
               {active.slice(0, 8).map(nav)}
             </>
           )}
         </div>
+        {!device && <div className="localLanguage"><LanguageSwitch /></div>}
         <div className="connection">
           <span className={"connectionState" + (health.online ? " online" : "")}>
-            <i aria-hidden="true" />{health.online ? "Codex 已连接" : "Codex 未连接"}
+            <i aria-hidden="true" />{health.online ? tr("Codex 已连接") : tr("Codex 未连接")}
           </span>
           {health.tools.includes("get_usage_limits") && <UsagePanel online={health.online} />}
         </div>
@@ -962,7 +966,7 @@ export function Workbench() {
         <div className="topbar">
           <button
             className="icon mobileNav"
-            aria-label="打开导航"
+            aria-label={tr("打开导航")}
             onClick={() => {
               setDrawer(true);
               setSlim(false);
@@ -973,7 +977,7 @@ export function Workbench() {
           {slim && (
             <button
               className="icon expand"
-              aria-label="展开导航"
+              aria-label={tr("展开导航")}
               onClick={() => setSlim(false)}
             >
               <PanelLeft />
@@ -981,14 +985,14 @@ export function Workbench() {
           )}
           <button
             className="icon workspaceLink"
-            title="返回工作台"
-            aria-label="返回工作台"
+            title={tr("返回工作台")}
+            aria-label={tr("返回工作台")}
             onClick={() => open(null)}
           >
             <FolderOpen size={17} />
           </button>
           <h1 className="chatTitle">
-            {id ? thread?.title || "会话" : group?.label || title}
+            {id ? thread?.title || tr("会话") : group?.label || title}
           </h1>
           <div className="topActions">
             {selectedDetail && !thread?.archived && (selectedDetail.goal || health.tools.includes("web_thread_goal")) &&
@@ -996,8 +1000,8 @@ export function Workbench() {
                 disabled={!health.online || busy || !!pending} act={act}/>}
             <button
               className="icon"
-              title="任务通知"
-              aria-label="任务通知"
+              title={tr("任务通知")}
+              aria-label={tr("任务通知")}
               onClick={() => show("notices")}
             >
               <Bell />
@@ -1005,14 +1009,14 @@ export function Workbench() {
             {thread && !thread.historyOnly && (
               <button
                 className="icon"
-                aria-label="会话操作"
+                aria-label={tr("会话操作")}
                 onClick={() => setMenu(!menu)}
               >
                 <Ellipsis />
               </button>
             )}
             {thread?.historyOnly && device && !grantId && id && (
-              <button className="icon" title="共享会话" aria-label="共享会话" onClick={() => show("share")}>
+              <button className="icon" title={tr("共享会话")} aria-label={tr("共享会话")} onClick={() => show("share")}>
                 <Share2 size={17} />
               </button>
             )}
@@ -1021,24 +1025,24 @@ export function Workbench() {
             <>
               <button
                 className="menuOutside"
-                aria-label="关闭菜单"
+                aria-label={tr("关闭菜单")}
                 onClick={() => setMenu(false)}
               />
               <div className="actions">
-                {device && !grantId && id && <button onClick={() => show("share")}><Share2 />共享会话</button>}
+                {device && !grantId && id && <button onClick={() => show("share")}><Share2 />{tr("共享会话")}</button>}
                 <button onClick={() => show("rename")}>
                   <Pencil />
-                  重命名
+                  {tr("重命名")}
                 </button>
                 {health.tools.includes("move_thread_to_sidebar_section") && <button
                   onClick={() => void act("pin", { value: thread.pinned < 0 })}
                 >
                   {thread.pinned < 0 ? <Pin /> : <PinOff />}
-                  {thread.pinned < 0 ? "置顶" : "取消置顶"}
+                  {thread.pinned < 0 ? tr("置顶") : tr("取消置顶")}
                 </button>}
                 {health.tools.includes("move_thread_to_project") && <button onClick={() => show("move")}>
                   <FolderInput />
-                  移动到项目
+                  {tr("移动到项目")}
                 </button>}
                 <button
                   onClick={() =>
@@ -1046,11 +1050,11 @@ export function Workbench() {
                   }
                 >
                   {thread.archived ? <ArchiveRestore /> : <Archive />}
-                  {thread.archived ? "恢复会话" : "归档会话"}
+                  {thread.archived ? tr("恢复会话") : tr("归档会话")}
                 </button>
                 {health.tools.includes("delete_thread") && <button className="danger" onClick={() => show("delete")}>
                   <Trash2 />
-                  永久删除
+                  {tr("永久删除")}
                 </button>}
               </div>
             </>
@@ -1058,8 +1062,8 @@ export function Workbench() {
         </div>
         {!device && !health.online && (
           <div className="offline">
-            {health.error}
-            {health.lastSync ? " · 上次同步 " + when(health.lastSync) : ""}
+            {tr(health.error)}
+            {health.lastSync ? tr(" · 上次同步 ") + when(health.lastSync) : ""}
           </div>
         )}
         {id && newest && !!selectedDetail?.desktopQuestions?.length &&
@@ -1074,25 +1078,25 @@ export function Workbench() {
         {thread?.historyOnly && (
           <div className="pastThread">
             <div>
-              <strong>只读历史会话</strong>
-              <span>{selectedDetail?.historyUnavailable ? "本机历史文件暂不可读。"
-                : "可用当前模型供应商从这段历史创建新会话。"}</span>
+              <strong>{tr("只读历史会话")}</strong>
+              <span>{selectedDetail?.historyUnavailable ? tr("本机历史文件暂不可读。")
+                : tr("可用当前模型供应商从这段历史创建新会话。")}</span>
             </div>
             {!selectedDetail?.historyUnavailable && <button className="subtle"
               disabled={!health.online || busy || !!pending || !selectedDetail}
-              onClick={() => void act("forkHistory")}>在新会话中继续</button>}
+              onClick={() => void act("forkHistory")}>{tr("在新会话中继续")}</button>}
           </div>
         )}
         {pending && !busy && (
           <div className="pending">
-            上次提交结果待确认 <button onClick={() => void reconcile()}>重新核对</button>
+            {tr("上次提交结果待确认")} <button onClick={() => void reconcile()}>{tr("重新核对")}</button>
             <button
               onClick={() => {
-                if (confirm("已在桌面核对结果？解除后可继续提交。"))
+                if (confirm(tr("已在桌面核对结果？解除后可继续提交。")))
                   remember(null);
               }}
             >
-              已手动核对
+              {tr("已手动核对")}
             </button>
           </div>
         )}
@@ -1106,13 +1110,13 @@ export function Workbench() {
                   retry={historyPages.failed?.cursor === detail.nextCursor && !historyPages.failed.turn}
                   onLoad={button => void historyPages.load(detail.nextCursor!, undefined, button)}
                 />
-              ) : historyPages.boundary && <p className="historyStart">已到会话开头</p>}
+              ) : historyPages.boundary && <p className="historyStart">{tr("已到会话开头")}</p>}
               {detail?.turns.length ? (
                 [...detail.turns].reverse().map((t) => (
                   <Fragment key={t.id}>
                     {historyPages.boundary?.turn === t.id && (
                       <div className="historyBoundary" tabIndex={-1} role="status">
-                        已加载 {historyPages.boundary.count} 轮较早对话
+                        {tr("已加载")} {historyPages.boundary.count} {tr("轮较早对话")}
                       </div>
                     )}
                     {t.nextItemCursor && (
@@ -1122,30 +1126,30 @@ export function Workbench() {
                         disabled={!!historyPages.itemPending}
                         onClick={e => void historyPages.load(t.nextItemCursor!, t.id, e.currentTarget)}
                       >
-                        {historyPages.itemPending?.turn === t.id ? "正在读取本轮消息…" :
-                          historyPages.itemErrors.get(t.id) === t.nextItemCursor ? "本轮消息读取失败，点击重试" : "读取本轮较早消息"}
+                        {historyPages.itemPending?.turn === t.id ? tr("正在读取本轮消息…") :
+                          historyPages.itemErrors.get(t.id) === t.nextItemCursor ? tr("本轮消息读取失败，点击重试") : tr("读取本轮较早消息")}
                       </button>
                     )}
                     <ConversationTurn turn={t} threadId={detail.thread.id}
                       watchFirstReply={newest?.id === t.id && health.online && !attention} />
                     {canPlan && newest?.id === t.id && t.status === "completed" && t.items.some(i => i.proposedPlan) && !thread?.archived &&
                       <div className="modeActions planActions">
-                        <button disabled={!health.online || busy || !!pending || running(thread)} onClick={() => { chooseMode("plan"); input.current?.focus(); }}>继续讨论</button>
+                        <button disabled={!health.online || busy || !!pending || running(thread)} onClick={() => { chooseMode("plan"); input.current?.focus(); }}>{tr("继续讨论")}</button>
                         <button className="primary" disabled={!health.online || busy || !!pending || running(thread)}
-                          onClick={() => void act("executePlan", { planTurn: t.id })}>按计划执行</button>
+                          onClick={() => void act("executePlan", { planTurn: t.id })}>{tr("按计划执行")}</button>
                       </div>}
                   </Fragment>
                 ))
               ) : !preview && (
-                <p className="muted">{detail?.historyUnavailable ? "此会话仍在本机索引中。历史文件恢复后即可打开。"
-                  : detail ? "当前会话还没有消息" : "正在读取会话…"}</p>
+                <p className="muted">{detail?.historyUnavailable ? tr("此会话仍在本机索引中。历史文件恢复后即可打开。")
+                  : detail ? tr("当前会话还没有消息") : tr("正在读取会话…")}</p>
               )}
               {selectedDetail?.questions?.map(q => <PlanQuestions key={q.token} request={q} act={act} disabled={!health.online || busy || !!pending}/>)}
               {preview && <div className="message user outgoingMessage">
                 {preview.names.length > 0 && <div className="messageAttachments">{preview.names.map((name,i) =>
                   <span key={preview.files[i]}><FileText size={14}/> {name}</span>)}</div>}
                 <div className="bubble">{preview.text}</div>
-                <small role="status">{submitted ? busy ? "发送中…" : "等待桌面确认" : "已发送 · 正在同步"}</small>
+                <small role="status">{submitted ? busy ? tr("发送中…") : tr("等待桌面确认") : tr("已发送 · 正在同步")}</small>
               </div>}
             </article>
           ) : scope === "archive" ? (
@@ -1154,20 +1158,20 @@ export function Workbench() {
             <article className="home">
               <img className="heroIcon" src="/mark.svg?v=3" alt="Codex" />
               <h1>
-                {group ? "在 " + group.label + " 中开始" : "从哪里开始？"}
+                {group ? tr("在 {0} 中开始", group.label) : tr("从哪里开始？")}
               </h1>
               <p className="intro">
                 {group
-                  ? "发送第一条消息，开始项目会话。"
-                  : "继续最近的工作，或选择项目开始新的会话。"}
+                  ? tr("发送第一条消息，开始项目会话。")
+                  : tr("继续最近的工作，或选择项目开始新的会话。")}
               </p>
               {!group && projects.length > 0 && (
                 <>
                   <div className="sectionTitle">
                     <FolderGit2 />
-                    项目
+                    {tr("项目")}
                     <button onClick={() => show("projects")}>
-                      全部项目 <ArrowUpRight size={13} />
+                      {tr("全部项目")} <ArrowUpRight size={13} />
                     </button>
                   </div>
                   <div className="projectGrid">
@@ -1186,7 +1190,7 @@ export function Workbench() {
                             active.filter((t) => t.projectId === p.projectId)
                               .length
                           }{" "}
-                          个会话
+                          {tr("个会话")}
                         </small>
                       </button>
                     ))}
@@ -1195,7 +1199,7 @@ export function Workbench() {
               )}
               <div className="sectionTitle">
                 <Clock3 />
-                最近会话
+                {tr("最近会话")}
               </div>
               <div className="list">
                 {active
@@ -1212,14 +1216,14 @@ export function Workbench() {
               <DraftAttachments files={visibleFiles} uploadingImage={uploadingImage}
                 remove={fileId => saveFiles(files.filter(f => f.id !== fileId))} />
               <textarea
-                aria-label="消息"
+                aria-label={tr("消息")}
                 aria-describedby={waitingForTurn ? "composer-running" : undefined}
                 placeholder={
                   thread?.archived
-                    ? "恢复会话后可以继续聊天"
+                    ? tr("恢复会话后可以继续聊天")
                     : waitingForTurn
-                      ? "可以先写草稿…"
-                      : threadRunning ? "给当前会话追加消息…" : "给 Codex 发送消息…"
+                      ? tr("可以先写草稿…")
+                      : threadRunning ? tr("给当前会话追加消息…") : tr("给 Codex 发送消息…")
                 }
                 ref={input}
                 value={showDraft ? draft : ""}
@@ -1247,7 +1251,7 @@ export function Workbench() {
               />
               {waitingForTurn && (
                 <p id="composer-running" className="composerRunning" role="status">
-                  更新接入端后可在任务处理中发送消息
+                  {tr("更新接入端后可在任务处理中发送消息")}
                 </p>
               )}
               <div className="composeBar">
@@ -1261,18 +1265,18 @@ export function Workbench() {
                 />
                 <button
                   className="icon"
-                  aria-label="添加附件"
-                  title="添加附件，也可在输入框粘贴图片或文件。最多 6 个，每个 20 MB"
+                  aria-label={tr("添加附件")}
+                  title={tr("添加附件，也可在输入框粘贴图片或文件。最多 6 个，每个 20 MB")}
                   disabled={uploading || !health.online}
                   onClick={() => picker.current?.click()}
                 >
                   {uploading ? <LoaderCircle className="spin" /> : <Plus />}
                 </button>
                 <span className="vline" />
-                {canPlan && <select className="modeSelect" aria-label="会话模式" value={mode}
+                {canPlan && <select className="modeSelect" aria-label={tr("会话模式")} value={mode}
                   disabled={busy || !!pending || threadRunning || !health.online || !!thread?.archived}
                   onChange={e => chooseMode(e.target.value)}>
-                  <option value="default">普通</option><option value="plan">计划</option>
+                  <option value="default">{tr("普通")}</option><option value="plan">{tr("计划")}</option>
                 </select>}
                 <button
                   className="projectSelect"
@@ -1280,12 +1284,12 @@ export function Workbench() {
                   onClick={() => show("projects")}
                 >
                   <Folder size={14} />
-                  <span>{group?.label || "无项目"}</span>
+                  <span>{group?.label || tr("无项目")}</span>
                   {!id && <ChevronDown size={13} />}
                 </button>
                 <button
                   className="modelName"
-                  aria-label="选择模型与推理强度"
+                  aria-label={tr("选择模型与推理强度")}
                   title={modelName + (level ? " · " + level : "")}
                   disabled={busy || !!thread?.archived || !health.online}
                   onClick={() => show("models")}
@@ -1297,7 +1301,7 @@ export function Workbench() {
                 </button>
                 <button
                   className="submit"
-                  aria-label="发送消息"
+                  aria-label={tr("发送消息")}
                   aria-describedby={waitingForTurn ? "composer-running" : undefined}
                   data-waiting={waitingForTurn || undefined}
                   disabled={!canSend}
@@ -1312,10 +1316,10 @@ export function Workbench() {
       </main>
       {feedback && (
         <div className="toast" role="status">
-          {feedback}
+          {tr(feedback)}
           <button
             className="icon"
-            aria-label="关闭提示"
+            aria-label={tr("关闭提示")}
             onClick={() => setFeedback("")}
           >
             <X size={14} />
@@ -1329,13 +1333,13 @@ export function Workbench() {
           title={
             (
               {
-                projects: "选择项目",
-                models: "模型与推理强度",
-                search: "搜索会话",
-                notices: "任务通知",
-                rename: "重命名会话",
-                move: "移动到项目",
-                delete: "永久删除会话",
+                projects: tr("选择项目"),
+                models: tr("模型与推理强度"),
+                search: tr("搜索会话"),
+                notices: tr("任务通知"),
+                rename: tr("重命名会话"),
+                move: tr("移动到项目"),
+                delete: tr("永久删除会话"),
               } as Record<string, string>
             )[modal]
           }
@@ -1358,12 +1362,12 @@ export function Workbench() {
               />
             ) : (
               <p className="muted">
-                当前桌面未提供可选模型。发送消息将沿用桌面设置。
+                {tr("当前桌面未提供可选模型。发送消息将沿用桌面设置。")}
               </p>
             ))}
           {modal === "projects" && (
             <div className="modalList">
-              {[...projects, { projectId: "", label: "无项目", path: "" }].map(
+              {[...projects, { projectId: "", label: tr("无项目"), path: "" }].map(
                 (p) => (
                   <button
                     key={p.projectId}
@@ -1386,14 +1390,14 @@ export function Workbench() {
             <>
               <input
                 autoFocus
-                placeholder="搜索标题或项目…"
+                placeholder={tr("搜索标题或项目…")}
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
               />
               <button aria-pressed={searchArchives} className="subtle" onClick={() => setSearchArchives(!searchArchives)}>
-                {searchArchives ? "仅搜索未归档会话" : "包含已归档会话"}
+                {searchArchives ? tr("仅搜索未归档会话") : tr("包含已归档会话")}
               </button>
-              {searchArchives && !archiveMatches && <p role="status">正在读取归档会话…</p>}
+              {searchArchives && !archiveMatches && <p role="status">{tr("正在读取归档会话…")}</p>}
               <div className="searchResults">
                 {[...threads, ...(searchArchives ? archiveMatches || [] : [])]
                   .filter((t) =>
@@ -1418,23 +1422,23 @@ export function Workbench() {
                     void enablePush(publicKey)
                       .then(() => {
                         setPushActive(true);
-                        setFeedback("已开启浏览器推送");
+                        setFeedback(tr("已开启浏览器推送"));
                       })
                       .catch(status)
                   }
                 >
                   {pushActive ? <Check size={15} /> : <Bell size={15} />}{" "}
-                  {pushActive ? "已订阅浏览器通知" : "开启浏览器通知"}
+                  {pushActive ? tr("已订阅浏览器通知") : tr("开启浏览器通知")}
                 </button>
               ) : (
                 <p className="muted">
-                  已开启站内通知。手机锁屏推送需要 HTTPS。
+                  {tr("已开启站内通知。手机锁屏推送需要 HTTPS。")}
                 </p>
               )}
               {!events?.length && (
                 <div className="empty">
                   <Inbox />
-                  暂无任务通知
+                  {tr("暂无任务通知")}
                 </div>
               )}
               {events?.map((n) => (
@@ -1443,9 +1447,9 @@ export function Workbench() {
                   key={n.id}
                   onClick={() => open(n.thread)}
                 >
-                  {n.state}
+                  {tr(n.state)}
                   <strong>
-                    {threads.find((t) => t.id === n.thread)?.title || "会话"}
+                    {threads.find((t) => t.id === n.thread)?.title || tr("会话")}
                   </strong>
                   <time>{when(n.created)}</time>
                 </button>
@@ -1466,13 +1470,13 @@ export function Workbench() {
                 value={field}
                 onChange={(e) => setField(e.target.value)}
               />
-              <button className="solid">保存标题</button>
+              <button className="solid">{tr("保存标题")}</button>
             </form>
           )}
           {modal === "move" && (
             <>
               <select value={field} onChange={(e) => setField(e.target.value)}>
-                <option value="">无项目</option>
+                <option value="">{tr("无项目")}</option>
                 {projects.map((p) => (
                   <option key={p.projectId} value={p.projectId}>
                     {p.label}
@@ -1483,15 +1487,14 @@ export function Workbench() {
                 className="solid"
                 onClick={() => void act("move", { projectId: field || null })}
               >
-                移动会话
+                {tr("移动会话")}
               </button>
             </>
           )}
           {modal === "delete" && (
             <>
               <p>
-                删除「{thread?.title}」也会删除关联子会话。提交后，请在 Codex
-                桌面确认。
+                {tr("删除「{0}」也会删除关联子会话。提交后，请在 Codex 桌面确认。", thread?.title ?? "")}
               </p>
               <button
                 className="solid destructive"
@@ -1499,7 +1502,7 @@ export function Workbench() {
                   void act("delete", { confirmTitle: thread?.title })
                 }
               >
-                请求永久删除
+                {tr("请求永久删除")}
               </button>
             </>
           )}

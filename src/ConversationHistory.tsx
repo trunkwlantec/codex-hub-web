@@ -1,3 +1,4 @@
+import { tr } from "./i18n.ts";
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import type { Dispatch, ReactNode, RefObject, SetStateAction } from "react";
 import { flushSync } from "react-dom";
@@ -54,7 +55,7 @@ export function ConversationViewport({ thread, scroll, stick, onBottom, children
     <div className="content" tabIndex={thread ? 0 : undefined} ref={scroll}>{children}</div>
     {thread && away && (
       <div className="jumpToLatest">
-        <button type="button" aria-label="回到最新消息" title="回到最新消息" onClick={jumpToLatest}>
+        <button type="button" aria-label={tr("回到最新消息")} title={tr("回到最新消息")} onClick={jumpToLatest}>
           <ArrowDown size={23} strokeWidth={1.6} aria-hidden="true" />
         </button>
       </div>
@@ -110,12 +111,12 @@ export function useConversationHistory(
       const target = turn ? old.turns.find(t => t.id === turn) : null;
       if ((turn ? target?.nextItemCursor : old.nextCursor) !== cursor) return;
 
-      if (turn ? !("items" in page) : !("turns" in page)) throw Error("历史分页格式无效");
+      if (turn ? !("items" in page) : !("turns" in page)) throw Error(tr("历史分页格式无效"));
       if (turn && "items" in page) {
         const chain = visited.current.get(turn);
         const cursors = chain?.next === cursor ? chain.cursors : new Set<string>();
         cursors.add(cursor);
-        if (page.nextItemCursor && cursors.has(page.nextItemCursor)) throw Error("历史分页重复");
+        if (page.nextItemCursor && cursors.has(page.nextItemCursor)) throw Error(tr("历史分页重复"));
         if (page.nextItemCursor) visited.current.set(turn, { next: page.nextItemCursor, cursors });
         else visited.current.delete(turn);
       }
@@ -268,7 +269,7 @@ export function HistoryPager({ loading, disabled, retry, onLoad }: {
       <button type="button" aria-disabled={disabled} aria-busy={loading}
         onClick={e => { if (!disabled) onLoad(e.currentTarget); }}>
         <Icon size={15} className={loading ? "spin" : undefined} aria-hidden="true" />
-        {loading ? "正在加载较早对话…" : retry ? "加载失败，点击重试" : "上滑加载更早的对话"}
+        {loading ? tr("正在加载较早对话…") : retry ? tr("加载失败，点击重试") : tr("上滑加载更早的对话")}
       </button>
     </div>
   );

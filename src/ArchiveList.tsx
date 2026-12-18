@@ -1,3 +1,4 @@
+import { tr } from "./i18n.ts";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Archive } from "lucide-react";
 import { threadPage, type Thread } from "./api";
@@ -17,7 +18,7 @@ export function ArchiveList({ renderRow }: { renderRow: (thread: Thread) => Reac
     setError("");
     threadPage(true, request.cursor, api).then(page => {
       if (!live) return;
-      if (page.nextCursor && seen.current.has(page.nextCursor)) throw new Error("归档列表已变化，请重新打开");
+      if (page.nextCursor && seen.current.has(page.nextCursor)) throw new Error(tr("归档列表已变化，请重新打开"));
       if (page.nextCursor) seen.current.add(page.nextCursor);
       setRows(old => [...new Map([...old, ...page.threads].map(t => [t.id, t])).values()]);
       setNext(page.nextCursor);
@@ -26,11 +27,11 @@ export function ArchiveList({ renderRow }: { renderRow: (thread: Thread) => Reac
     return () => { live = false; };
   }, [api, request]);
   return <article className="home">
-    <Archive className="heroGlyph" /><h1>已归档会话</h1>
+    <Archive className="heroGlyph" /><h1>{tr("已归档会话")}</h1>
     <div className="list">{rows.map(renderRow)}</div>
-    {loading ? <p className="muted" role="status">正在读取归档会话…</p>
-      : error ? <p role="alert">{error} <button onClick={() => setRequest({ ...request })}>重试</button></p>
-      : next ? <button className="moreNav" onClick={() => setRequest({ cursor: next })}>加载更多归档会话</button>
-      : !rows.length && <p className="muted">还没有归档会话</p>}
+    {loading ? <p className="muted" role="status">{tr("正在读取归档会话…")}</p>
+      : error ? <p role="alert">{error} <button onClick={() => setRequest({ ...request })}>{tr("重试")}</button></p>
+      : next ? <button className="moreNav" onClick={() => setRequest({ cursor: next })}>{tr("加载更多归档会话")}</button>
+      : !rows.length && <p className="muted">{tr("还没有归档会话")}</p>}
   </article>;
 }

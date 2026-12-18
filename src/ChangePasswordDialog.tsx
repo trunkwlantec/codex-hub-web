@@ -1,3 +1,4 @@
+import { tr } from "./i18n.ts";
 import { useState, type FormEvent } from "react";
 import { KeyRound } from "lucide-react";
 import { api } from "./api";
@@ -15,7 +16,7 @@ export function ChangePasswordDialog({ account, close, exit }: {
     const fields = new FormData(event.currentTarget);
     const newPassword = fields.get("newPassword");
     if (newPassword !== fields.get("confirm")) {
-      setError("两次输入的新密码不一致");
+      setError(tr("两次输入的新密码不一致"));
       return;
     }
     setError("");
@@ -31,24 +32,24 @@ export function ChangePasswordDialog({ account, close, exit }: {
     }
   }
   return (
-    <Modal title="修改密码" className="portalModal passwordDialog" titleIcon={<KeyRound size={20} />}
+    <Modal title={tr("修改密码")} className="portalModal passwordDialog" titleIcon={<KeyRound size={20} />}
       close={() => { if (!busy) close(); }}>
       {saved ? <>
-        <p role="status">密码已修改。当前浏览器已保持登录，其他登录会话已退出。</p>
-        <div className="passwordActions"><button className="portalButton" autoFocus onClick={close}>完成</button></div>
+        <p role="status">{tr("密码已修改。当前浏览器已保持登录，其他登录会话已退出。")}</p>
+        <div className="passwordActions"><button className="portalButton" autoFocus onClick={close}>{tr("完成")}</button></div>
       </> : <form className="portalForm" onSubmit={submit}>
-        <p className="accountName">当前账号 · <strong>{account}</strong></p>
+        <p className="accountName">{tr("当前账号 ·")} <strong>{account}</strong></p>
         <input type="hidden" name="username" autoComplete="username" value={account} />
-        <label>当前密码<input name="currentPassword" type="password" autoComplete="current-password"
+        <label>{tr("当前密码")}<input name="currentPassword" type="password" autoComplete="current-password"
           maxLength={256} required autoFocus /></label>
-        <label>新密码<input name="newPassword" type="password" autoComplete="new-password"
-          minLength={12} maxLength={256} placeholder="12 至 256 个字符" required /></label>
-        <label>确认新密码<input name="confirm" type="password" autoComplete="new-password"
+        <label>{tr("新密码")}<input name="newPassword" type="password" autoComplete="new-password"
+          minLength={12} maxLength={256} placeholder={tr("12 至 256 个字符")} required /></label>
+        <label>{tr("确认新密码")}<input name="confirm" type="password" autoComplete="new-password"
           minLength={12} maxLength={256} required /></label>
         {error && <p role="alert">{error}</p>}
         <div className="passwordActions">
-          <button type="button" className="plainButton" disabled={busy} onClick={close}>取消</button>
-          <button className="portalButton" disabled={busy}>{busy ? "正在保存…" : "保存新密码"}</button>
+          <button type="button" className="plainButton" disabled={busy} onClick={close}>{tr("取消")}</button>
+          <button className="portalButton" disabled={busy}>{busy ? tr("正在保存…") : tr("保存新密码")}</button>
         </div>
       </form>}
     </Modal>

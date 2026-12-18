@@ -1,3 +1,4 @@
+import { tr, locale } from "./i18n.ts";
 import { useState } from "react";
 import { Target } from "lucide-react";
 import type { Detail, InputRequest } from "./api";
@@ -11,8 +12,8 @@ const statusNames: Record<string, string> = {
 function duration(seconds: number) {
   const hours = Math.floor(seconds / 3600);
   const minutes = Math.floor(seconds % 3600 / 60);
-  return [hours && hours + " 小时", minutes && minutes + " 分钟",
-    (seconds % 60 || seconds === 0) && seconds % 60 + " 秒"].filter(Boolean).join(" ");
+  return [hours && hours + tr(" 小时"), minutes && minutes + tr(" 分钟"),
+    (seconds % 60 || seconds === 0) && seconds % 60 + tr(" 秒")].filter(Boolean).join(" ");
 }
 export function SessionGoal({ detail, act, disabled, readOnly }: {
   detail: Detail; act: Act; disabled: boolean; readOnly: boolean;
@@ -22,43 +23,43 @@ export function SessionGoal({ detail, act, disabled, readOnly }: {
   const [budget, setBudget] = useState("");
   const goal = detail.goal;
   if (readOnly && !goal) return null;
-  const status = goal && (statusNames[goal.status] || goal.status);
+  const status = goal && (tr(statusNames[goal.status]) || goal.status);
   async function submit(action: string, data?: Record<string, unknown>) {
     if (await act(action, data)) { setOpen(false); setObjective(""); setBudget(""); }
   }
   return <>
-    <button className="goalButton" onClick={() => setOpen(true)} title={goal?.objective || "会话目标"}
-      aria-label={goal ? "会话目标 · " + (detail.goalError ? "同步中断" : status) : "设置目标"}>
-      <Target size={15}/>{detail.goalError ? "同步中断" : goal ? status : "设置目标"}
+    <button className="goalButton" onClick={() => setOpen(true)} title={goal?.objective || tr("会话目标")}
+      aria-label={goal ? tr("会话目标 · ") + (detail.goalError ? tr("同步中断") : status) : tr("设置目标")}>
+      <Target size={15}/>{detail.goalError ? tr("同步中断") : goal ? status : tr("设置目标")}
     </button>
-    {open && <Modal title="会话目标" close={() => setOpen(false)}>
-      {detail.goalError && <p role="status">{detail.goalError}{goal && "，显示上次同步的内容。"}</p>}
+    {open && <Modal title={tr("会话目标")} close={() => setOpen(false)}>
+      {detail.goalError && <p role="status">{tr(detail.goalError)}{goal && tr("，显示上次同步的内容。")}</p>}
       {goal ? <div className="goalForm">
         <strong>{goal.objective}</strong>
         <dl className="goalStats">
-          <div><dt>状态</dt><dd>{status}</dd></div>
-          <div><dt>{goal.tokenBudget == null ? "已用 Token" : "已用 / 预算（Token）"}</dt>
-            <dd>{goal.tokensUsed.toLocaleString()}{goal.tokenBudget != null && " / " + goal.tokenBudget.toLocaleString()}</dd></div>
-          {goal.timeUsedSeconds != null && <div><dt>已用时间</dt><dd>{duration(goal.timeUsedSeconds)}</dd></div>}
+          <div><dt>{tr("状态")}</dt><dd>{status}</dd></div>
+          <div><dt>{goal.tokenBudget == null ? tr("已用 Token") : tr("已用 / 预算（Token）")}</dt>
+            <dd>{goal.tokensUsed.toLocaleString(locale())}{goal.tokenBudget != null && " / " + goal.tokenBudget.toLocaleString(locale())}</dd></div>
+          {goal.timeUsedSeconds != null && <div><dt>{tr("已用时间")}</dt><dd>{duration(goal.timeUsedSeconds)}</dd></div>}
         </dl>
-        {readOnly ? <small className="muted">已从 Codex 桌面端同步，请在桌面端管理目标。</small> : !detail.goalError && <>
-        {goal.status === "budgetLimited" && <label>新的 Token 总预算<input type="number" step="1"
+        {readOnly ? <small className="muted">{tr("已从 Codex 桌面端同步，请在桌面端管理目标。")}</small> : !detail.goalError && <>
+        {goal.status === "budgetLimited" && <label>{tr("新的 Token 总预算")}<input type="number" step="1"
           min={goal.tokensUsed + 1} value={budget} onChange={e => setBudget(e.target.value)}/></label>}
         <div className="modeActions">
-          {goal.status === "active" && <button disabled={disabled} onClick={() => void submit("goalPause")}>暂停目标</button>}
+          {goal.status === "active" && <button disabled={disabled} onClick={() => void submit("goalPause")}>{tr("暂停目标")}</button>}
           {["paused", "blocked", "usageLimited", "budgetLimited"].includes(goal.status) &&
             <button disabled={disabled || (goal.status === "budgetLimited" &&
               (!Number.isSafeInteger(Number(budget)) || Number(budget) <= goal.tokensUsed))}
-              onClick={() => void submit("goalResume", goal.status === "budgetLimited" ? {tokenBudget:Number(budget)} : {})}>继续目标</button>}
-          <button disabled={disabled} onClick={() => { if (window.confirm("清除这个会话的目标？")) void submit("goalClear"); }}>清除目标</button>
+              onClick={() => void submit("goalResume", goal.status === "budgetLimited" ? {tokenBudget:Number(budget)} : {})}>{tr("继续目标")}</button>}
+          <button disabled={disabled} onClick={() => { if (window.confirm(tr("清除这个会话的目标？"))) void submit("goalClear"); }}>{tr("清除目标")}</button>
         </div>
         </>}
       </div> : !readOnly && !detail.goalError && <form className="goalForm" onSubmit={e => {
         e.preventDefault(); void submit("goalStart", { objective: objective.trim(), ...(budget ? { tokenBudget: Number(budget) } : {}) });
       }}>
-        <label>目标<textarea autoFocus required maxLength={4000} rows={3} value={objective} onChange={e => setObjective(e.target.value)} /></label>
-        <label>Token 预算（可选）<input type="number" min="1" max={Number.MAX_SAFE_INTEGER} step="1" value={budget} onChange={e => setBudget(e.target.value)} /></label>
-        <button className="primary" disabled={disabled || !objective.trim()}>开始目标</button>
+        <label>{tr("目标")}<textarea autoFocus required maxLength={4000} rows={3} value={objective} onChange={e => setObjective(e.target.value)} /></label>
+        <label>{tr("Token 预算（可选）")}<input type="number" min="1" max={Number.MAX_SAFE_INTEGER} step="1" value={budget} onChange={e => setBudget(e.target.value)} /></label>
+        <button className="primary" disabled={disabled || !objective.trim()}>{tr("开始目标")}</button>
       </form>}
     </Modal>}
   </>;
@@ -76,10 +77,10 @@ export function PlanQuestions({ request, act, disabled }: { request: InputReques
           onChange={() => setValues({ ...values, [q.id]: o.label })}/>
         <span>{o.label}{o.description && <small>{o.description}</small>}</span>
       </label>)}
-      {(!q.options?.length || q.isOther) && <input aria-label={q.question + " · 自行填写"} type={q.isSecret ? "password" : "text"}
-        placeholder="输入你的回答" maxLength={8000} value={q.options?.some(o => o.label === values[q.id]) ? "" : values[q.id] || ""}
+      {(!q.options?.length || q.isOther) && <input aria-label={q.question + tr(" · 自行填写")} type={q.isSecret ? "password" : "text"}
+        placeholder={tr("输入你的回答")} maxLength={8000} value={q.options?.some(o => o.label === values[q.id]) ? "" : values[q.id] || ""}
         onChange={e => setValues({ ...values, [q.id]: e.target.value })}/>}
     </fieldset>)}
-    <button className="primary" disabled={disabled || request.questions.some(q => !values[q.id]?.trim())}>提交回答</button>
+    <button className="primary" disabled={disabled || request.questions.some(q => !values[q.id]?.trim())}>{tr("提交回答")}</button>
   </form>;
 }

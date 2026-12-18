@@ -1,3 +1,4 @@
+import { tr } from "./i18n.ts";
 import { useRef, useState, type ReactNode } from "react";
 import { useVisibleEffect } from "./foreground";
 import { ShieldAlert } from "lucide-react";
@@ -40,33 +41,33 @@ export function CodexApprovals({ endpoint, fallback }: { endpoint?: string; fall
       generation.current++;
       setApprovals(rows => rows.map(row => row.token === approval.token ? { ...row, submitted: true } : row));
     } catch (error) {
-      setError(error instanceof Error ? error.message : "未确认审批结果，请核对请求状态。");
+      setError(error instanceof Error ? error.message : tr("未确认审批结果，请核对请求状态。"));
     } finally { setBusy(undefined); }
   }
 
   if (!endpoint || !approvals.length) return fallback;
-  return <section aria-label="Codex 待审批请求" className="codexApprovalQueue">
+  return <section aria-label={tr("Codex 待审批请求")} className="codexApprovalQueue">
     {error && <p role="alert" className="codexApprovalError">{error}</p>}
     {approvals.map(approval => <article key={approval.token} className="codexApprovalCard">
-      <h2><ShieldAlert size={17} aria-hidden="true" />{title[approval.kind]}</h2>
+      <h2><ShieldAlert size={17} aria-hidden="true" />{tr(title[approval.kind])}</h2>
       {approval.reason && <p>{approval.reason}</p>}
-      {approval.cwd && <p className="codexApprovalPath">工作目录 <code>{approval.cwd}</code></p>}
-      {approval.command && <pre aria-label="待审批命令">{approval.command}</pre>}
-      {approval.network && <p className="codexApprovalPath">目标 <code>{approval.network.host}{approval.network.port ? `:${approval.network.port}` : ""}</code>
+      {approval.cwd && <p className="codexApprovalPath">{tr("工作目录")} <code>{approval.cwd}</code></p>}
+      {approval.command && <pre aria-label={tr("待审批命令")}>{approval.command}</pre>}
+      {approval.network && <p className="codexApprovalPath">{tr("目标")} <code>{approval.network.host}{approval.network.port ? `:${approval.network.port}` : ""}</code>
         {approval.network.protocol && <span> · {approval.network.protocol}</span>}</p>}
-      {approval.grantRoot && <p className="codexApprovalPath">请求访问目录 <code>{approval.grantRoot}</code></p>}
+      {approval.grantRoot && <p className="codexApprovalPath">{tr("请求访问目录")} <code>{approval.grantRoot}</code></p>}
       {!!approval.files?.length && <ul className="codexApprovalFiles">{approval.files.map(file => <li key={file.path + (file.moveTo || "")}>
-        {file.kind && <span>{fileKind[file.kind] ?? file.kind} </span>}<code>{file.path}</code>
+        {file.kind && <span>{tr(fileKind[file.kind] ?? file.kind)} </span>}<code>{file.path}</code>
         {file.moveTo && <span> → <code>{file.moveTo}</code></span>}
-        {file.diff && <details><summary>查看变更</summary><pre>{file.diff}</pre></details>}
+        {file.diff && <details><summary>{tr("查看变更")}</summary><pre>{file.diff}</pre></details>}
       </li>)}</ul>}
-      {approval.permissions && <details open><summary>额外请求的权限</summary><pre>{approval.permissions}</pre></details>}
-      {approval.submitted ? <p role="status">决定已提交，正在等待 Codex 确认。</p> : <>
-        {!approval.canAllow && <p className="muted">当前请求的详情或允许选项不可用。</p>}
+      {approval.permissions && <details open><summary>{tr("额外请求的权限")}</summary><pre>{approval.permissions}</pre></details>}
+      {approval.submitted ? <p role="status">{tr("决定已提交，正在等待 Codex 确认。")}</p> : <>
+        {!approval.canAllow && <p className="muted">{tr("当前请求的详情或允许选项不可用。")}</p>}
         <div className="modeActions">
-          {approval.canDeny && <button type="button" disabled={!!busy} onClick={() => void decide(approval, "decline")}>拒绝</button>}
+          {approval.canDeny && <button type="button" disabled={!!busy} onClick={() => void decide(approval, "decline")}>{tr("拒绝")}</button>}
           {approval.canAllow && <button type="button" className="primary" disabled={!!busy}
-            onClick={() => void decide(approval, "accept")}>允许一次</button>}
+            onClick={() => void decide(approval, "accept")}>{tr("允许一次")}</button>}
         </div>
       </>}
     </article>)}

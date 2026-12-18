@@ -1,8 +1,9 @@
+import { tr } from "./i18n.ts";
 import { createContext, useContext } from "react";
 import { api } from "./api";
 import type { ToolId } from "../shared/tools";
 
-const local = { api, base: "/api/", prefix: "", device: "", label: "本机" };
+const local = { api, base: "/api/", prefix: "", device: "", get label() { return tr("本机"); } };
 export const Workspace = createContext<typeof local & { grantId?: string; onConnectionChange?: (unstable: boolean) => void }>(local);
 export const useWorkspace = () => useContext(Workspace);
 export function workspaceIsActive(device: string, tool: ToolId, grantId?: string) {

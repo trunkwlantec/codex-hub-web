@@ -1,3 +1,4 @@
+import { tr, locale } from "./i18n.ts";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import {
   CheckCircle2,
@@ -28,12 +29,12 @@ interface Account {
 }
 type Action =
   { type: "create" } | { type: "reset" | "delete"; account: Account };
-const date = new Intl.DateTimeFormat("zh-CN", {
+const date = () => new Intl.DateTimeFormat(locale(), {
   year: "numeric",
   month: "2-digit",
   day: "2-digit",
 });
-const dateTime = new Intl.DateTimeFormat("zh-CN", {
+const dateTime = () => new Intl.DateTimeFormat(locale(), {
   year: "numeric",
   month: "2-digit",
   day: "2-digit",
@@ -48,13 +49,13 @@ function calendarDay(time: number) {
 function recentLogin(time: number, now: number) {
   const elapsed = Math.max(0, now - time);
   const minutes = Math.floor(elapsed / 60_000);
-  if (minutes < 1) return "刚刚";
-  if (minutes < 60) return minutes + "分钟前";
-  if (elapsed <= 86_400_000) return Math.floor(minutes / 60) + "小时前";
+  if (minutes < 1) return tr("刚刚");
+  if (minutes < 60) return minutes + tr("分钟前");
+  if (elapsed <= 86_400_000) return Math.floor(minutes / 60) + tr("小时前");
   switch (calendarDay(now) - calendarDay(time)) {
-    case 1: return "昨天";
-    case 2: return "前天";
-    default: return dateTime.format(time);
+    case 1: return tr("昨天");
+    case 2: return tr("前天");
+    default: return dateTime().format(time);
   }
 }
 const size = 10;
@@ -119,7 +120,7 @@ export function UserManagement({
     const data = new FormData(e.currentTarget),
       password = String(data.get("password") || "");
     if (action.type === "reset" && password !== data.get("confirm")) {
-      setFormError("两次输入的密码不一致");
+      setFormError(tr("两次输入的密码不一致"));
       return;
     }
     setBusy(true);
@@ -130,7 +131,7 @@ export function UserManagement({
         await api("users", { name, password });
         setQuery("");
         setPage(1);
-        setMessage("已创建用户「" + name + "」");
+        setMessage(tr("已创建用户「{0}」", name));
       } else {
         const remove = action.type === "delete";
         await api(
@@ -141,8 +142,8 @@ export function UserManagement({
         );
         setMessage(
           remove
-            ? "已删除用户「" + action.account.name + "」"
-            : "已重置「" + action.account.name + "」的密码",
+            ? tr("已删除用户「{0}」", action.account.name)
+            : tr("已重置「{0}」的密码", action.account.name),
         );
       }
       setAction(null);
@@ -172,9 +173,9 @@ export function UserManagement({
             <img src="/mark.svg?v=3" alt="" width="31" height="31" />
             <strong>AI Hub Web</strong>
             <span className="adminBrandSep">/</span>
-            <span>管理后台</span>
+            <span>{tr("管理后台")}</span>
           </div>
-          <button className="adminAccountAction" aria-label="设置" title="设置" aria-haspopup="dialog"
+          <button className="adminAccountAction" aria-label={tr("设置")} title={tr("设置")} aria-haspopup="dialog"
             aria-expanded={accountDialog === "settings"} onClick={() => setAccountDialog("settings")}>
             <Settings size={18} aria-hidden="true" />
           </button>
@@ -183,20 +184,20 @@ export function UserManagement({
       <main className="adminMain">
         <div className="adminTitle">
           <div>
-            <h1>用户管理</h1>
-            <p>管理普通用户的账号和访问权限。</p>
+            <h1>{tr("用户管理")}</h1>
+            <p>{tr("管理普通用户的账号和访问权限。")}</p>
           </div>
           <button
             className="adminPrimary"
             onClick={() => begin({ type: "create" })}
           >
             <Plus size={17} />
-            新增用户
+            {tr("新增用户")}
           </button>
         </div>
         {error && (
           <div className="adminError" role="alert">
-            {error} <button onClick={() => void refresh()}>重试</button>
+            {error} <button onClick={() => void refresh()}>{tr("重试")}</button>
           </div>
         )}
         {message && (
@@ -205,15 +206,15 @@ export function UserManagement({
             {message}
           </div>
         )}
-        <section className="adminList" aria-label="用户列表">
+        <section className="adminList" aria-label={tr("用户列表")}>
           <div className="adminTools">
-            <h2>用户列表{users && <small>{users.length}</small>}</h2>
+            <h2>{tr("用户列表")}{users && <small>{users.length}</small>}</h2>
             <label className="adminSearch">
               <Search size={16} />
               <input
                 type="search"
-                aria-label="搜索账号"
-                placeholder="搜索账号"
+                aria-label={tr("搜索账号")}
+                placeholder={tr("搜索账号")}
                 value={query}
                 onChange={(e) => {
                   setQuery(e.target.value);
@@ -225,11 +226,11 @@ export function UserManagement({
           <table className="adminTable">
             <thead>
               <tr>
-                <th>账号</th>
-                <th>已绑定 Codex</th>
-                <th>创建日期</th>
-                <th>最近登录</th>
-                <th>操作</th>
+                <th>{tr("账号")}</th>
+                <th>{tr("已绑定 Codex")}</th>
+                <th>{tr("创建日期")}</th>
+                <th>{tr("最近登录")}</th>
+                <th>{tr("操作")}</th>
               </tr>
             </thead>
             <tbody>
@@ -243,27 +244,27 @@ export function UserManagement({
                       <div>
                         <strong>{u.name}</strong>
                         <span className="adminPresence" data-online={u.online}
-                          title="近 90 秒内有网页连接活动的账号显示为在线">
-                          {u.online ? "在线" : "离线"}
+                          title={tr("近 90 秒内有网页连接活动的账号显示为在线")}>
+                          {u.online ? tr("在线") : tr("离线")}
                         </span>
                       </div>
                     </div>
                   </td>
-                  <td data-label="已绑定 Codex">
+                  <td data-label={tr("已绑定 Codex")}>
                     <span className="adminDevices">
                       <Monitor size={15} aria-hidden="true" />
-                      <span>{u.deviceCount} 个</span>
+                      <span>{u.deviceCount} {tr("个")}</span>
                       <span className="adminPresence" data-online={u.onlineDeviceCount > 0}>
-                        {u.onlineDeviceCount} 个在线
+                        {u.onlineDeviceCount} {tr("个在线")}
                       </span>
                     </span>
                   </td>
-                  <td data-label="创建日期">
-                    {u.createdAt ? date.format(u.createdAt) : "暂无记录"}
+                  <td data-label={tr("创建日期")}>
+                    {u.createdAt ? date().format(u.createdAt) : tr("暂无记录")}
                   </td>
-                  <td data-label="最近登录">
-                    {u.lastLogin === null ? "暂无记录" :
-                      <time dateTime={new Date(u.lastLogin).toISOString()} title={dateTime.format(u.lastLogin)}>
+                  <td data-label={tr("最近登录")}>
+                    {u.lastLogin === null ? tr("暂无记录") :
+                      <time dateTime={new Date(u.lastLogin).toISOString()} title={dateTime().format(u.lastLogin)}>
                         {recentLogin(u.lastLogin, now)}
                       </time>}
                   </td>
@@ -272,14 +273,14 @@ export function UserManagement({
                       onClick={() => begin({ type: "reset", account: u })}
                     >
                       <KeyRound size={15} />
-                      重置密码
+                      {tr("重置密码")}
                     </button>
                     <button
                       className="adminDelete"
                       onClick={() => begin({ type: "delete", account: u })}
                     >
                       <Trash2 size={15} />
-                      删除
+                      {tr("删除")}
                     </button>
                   </td>
                 </tr>
@@ -292,11 +293,11 @@ export function UserManagement({
               <span>
                 {users === null
                   ? error
-                    ? "用户列表加载失败"
-                    : "正在读取用户…"
+                    ? tr("用户列表加载失败")
+                    : tr("正在读取用户…")
                   : query.trim()
-                    ? "没有匹配的账号"
-                    : "还没有普通用户"}
+                    ? tr("没有匹配的账号")
+                    : tr("还没有普通用户")}
               </span>
             </div>
           )}
@@ -304,19 +305,19 @@ export function UserManagement({
             <div className="adminListFooter">
               <span>
                 {filtered.length
-                  ? "显示 " +
+                  ? tr("显示 ") +
                     (offset + 1) +
                     "–" +
                     Math.min(offset + size, filtered.length) +
-                    " 条，共 " +
+                    tr(" 条，共 ") +
                     filtered.length +
-                    " 条"
-                  : "共 0 条"}
+                    tr(" 条")
+                  : tr("共 0 条")}
               </span>
               {pages > 1 && (
                 <div>
                   <button
-                    aria-label="上一页"
+                    aria-label={tr("上一页")}
                     disabled={current === 1}
                     onClick={() => setPage(current - 1)}
                   >
@@ -326,7 +327,7 @@ export function UserManagement({
                     {current} / {pages}
                   </span>
                   <button
-                    aria-label="下一页"
+                    aria-label={tr("下一页")}
                     disabled={current === pages}
                     onClick={() => setPage(current + 1)}
                   >
@@ -345,10 +346,10 @@ export function UserManagement({
         <Modal
           title={
             action.type === "create"
-              ? "新增用户"
+              ? tr("新增用户")
               : action.type === "reset"
-                ? "重置密码"
-                : "删除用户"
+                ? tr("重置密码")
+                : tr("删除用户")
           }
           close={() => {
             if (!busy) setAction(null);
@@ -358,7 +359,7 @@ export function UserManagement({
           <form onSubmit={submit} className="portalForm">
             {action.type === "create" && (
               <label>
-                账号
+                {tr("账号")}
                 <input
                   name="name"
                   required
@@ -370,34 +371,34 @@ export function UserManagement({
             )}
             {action.type === "delete" ? (
               <p>
-                确认删除账号 <strong>{action.account.name}</strong>
-                ？删除后该用户将退出登录，绑定的 {action.account.deviceCount}{" "}
-                个 Codex 实例将解除绑定。此操作无法撤销。
+                {tr("确认删除账号")} <strong>{action.account.name}</strong>
+                {tr("？删除后该用户将退出登录，绑定的")} {action.account.deviceCount}{" "}
+                {tr("个 Codex 实例将解除绑定。此操作无法撤销。")}
               </p>
             ) : (
               <>
                 {action.type === "reset" && (
                   <p>
-                    为 <strong>{action.account.name}</strong>{" "}
-                    设置新密码。该用户需要重新登录，已绑定的 Codex 可以继续使用。
+                    {tr("为")} <strong>{action.account.name}</strong>{" "}
+                    {tr("设置新密码。该用户需要重新登录，已绑定的 Codex 可以继续使用。")}
                   </p>
                 )}
                 <label>
-                  {action.type === "create" ? "密码" : "新密码"}
+                  {action.type === "create" ? tr("密码") : tr("新密码")}
                   <input
                     name="password"
                     type="password"
                     required
                     minLength={12}
                     maxLength={256}
-                    placeholder="至少 12 位"
+                    placeholder={tr("至少 12 位")}
                     autoComplete="new-password"
                     autoFocus={action.type === "reset"}
                   />
                 </label>
                 {action.type === "reset" && (
                   <label>
-                    确认新密码
+                    {tr("确认新密码")}
                     <input
                       name="confirm"
                       type="password"
@@ -418,7 +419,7 @@ export function UserManagement({
                 disabled={busy}
                 onClick={() => setAction(null)}
               >
-                取消
+                {tr("取消")}
               </button>
               <button
                 className={
@@ -427,12 +428,12 @@ export function UserManagement({
                 disabled={busy}
               >
                 {busy
-                  ? "正在保存…"
+                  ? tr("正在保存…")
                   : action.type === "create"
-                    ? "创建账号"
+                    ? tr("创建账号")
                     : action.type === "reset"
-                      ? "保存新密码"
-                      : "确认删除"}
+                      ? tr("保存新密码")
+                      : tr("确认删除")}
               </button>
             </div>
           </form>

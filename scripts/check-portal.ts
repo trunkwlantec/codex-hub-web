@@ -71,6 +71,10 @@ async function checkWebsite(page: Page, width: number) {
     });
   });
   await settings.click();
+  await page.getByRole("button", { name: "English", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Change password" })).toBeVisible();
+  await expect(page.locator(".workspacePane .shell")).toContainText("New chat");
+  await page.getByRole("button", { name: "中文", exact: true }).click();
   await expect(page.getByRole("button", {name:"编辑网址"})).toHaveCount(0);
   await page.getByRole("button", {name:"添加网址"}).click();
   const form = page.getByRole("dialog", {name:"添加网址"});
@@ -185,6 +189,12 @@ async function checkOwnPassword(page: Page, username: string, isAdmin: boolean) 
   const settings = header.getByRole("button", { name: "设置", exact: true });
   const menu = page.getByRole("dialog", { name: "设置", exact: true });
   await settings.click();
+  if (isAdmin) {
+    await menu.getByRole("button", { name: "English", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "Users", exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Add user", exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "中文", exact: true }).click();
+  }
   await menu.getByRole("button", { name: "修改密码", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "修改密码", exact: true });
   const updated = randomUUID();
@@ -217,7 +227,7 @@ try {
   const manager = await store.createUser("manager", password, true);
   const adminPage = await browser.newPage();
   await adminPage.goto(origin + "?device=old-bookmark");
-  await expect(adminPage).toHaveTitle("AI Hub Web");
+  await expect(adminPage).toHaveTitle("AI Hub Web v" + clientVersion);
   await expect(adminPage.getByRole("heading", {name: "AI Hub Web", exact: true})).toBeVisible();
   await expect(adminPage.locator(".loginPanel form")).toBeVisible();
   await expect(adminPage.locator(".loginPanel > p")).toHaveCount(0);
@@ -502,6 +512,12 @@ try {
     const errors: string[] = [];
     page.on("pageerror", (e) => errors.push(e.message));
     await page.goto(origin);
+    await expect(page.locator("html")).toHaveAttribute("lang", "zh-CN");
+    await page.getByRole("button", { name: "English", exact: true }).click();
+    await page.reload();
+    await expect(page.locator("html")).toHaveAttribute("lang", "en");
+    await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "中文", exact: true }).click();
     const brand = page.locator(".loginBrand");
     if (process.env.DOCS_SCREENSHOTS === "1" && width === 1360) {
       await page.getByLabel("账号",{exact:true}).waitFor();
@@ -517,6 +533,7 @@ try {
     await page.getByLabel("密码", { exact: true }).fill(password);
     await page.getByRole("button", { name: "登录", exact: true }).click();
     await checkWebsite(page, width);
+    await expect(page).toHaveTitle("AI Hub Web v" + clientVersion);
     if (process.env.DOCS_SCREENSHOTS === "1" && width !== 390) {
       await expect(page.locator(".workspacePane .shell")).toBeVisible();
       await page.screenshot({path:join("docs/screenshots",width === 1360 ? "dashboard.png" : "mobile.png")});

@@ -2,15 +2,19 @@
 
 Install Node.js 24 or later and sign into Codex Desktop. Extract the entire ZIP under your own Windows account. Keep the app folder next to AI Hub Client.exe.
 
-1. In your own AI Hub Web portal, sign in as a regular user. Select Settings → 添加Codex to generate a one-time pairing code.
-2. Run AI Hub Client.exe. Choose 绑定并连接. Check the destination. For the generic build enter your server's HTTPS origin and the code. A download from the portal already has its origin.
-3. Minimize to stay online. Closing the window disconnects this host. Reopen the app and choose 开始连接 to reconnect. Select 重新绑定 only to change the binding.
+The client and portal default to Chinese. Select **English** in the client’s upper-right corner and on the web sign-in page or in Settings. Your choices are saved separately.
+
+1. In your own AI Hub Web portal, sign in as a regular user. Select Settings → Add Codex to generate a one-time pairing code.
+2. Run AI Hub Client.exe. Choose Pair & connect. Check the destination. For the generic build enter your server's HTTPS origin and the code. A download from the portal already has its origin.
+3. Minimize to stay online. Closing the window disconnects this host. Reopen the app and choose Connect to reconnect. Select Rebind only to change the binding.
 
 Only pair with a server you trust. Its operators can relay messages and access files under your Windows account's permissions. Never send device.json, logs or a pairing code to support. This build is unsigned. Verify the release SHA-256 before running it.
 
 ## 中文
 
 安装 Node.js 24 或更高版本，登录 Windows Codex 桌面版。将 ZIP 完整解压到可写目录，保留 app 子目录。
+
+接入端和网页默认使用中文。接入端右上角、网页登录页和设置菜单均可切换语言，两个界面分别保存偏好。
 
 1. 用普通账号打开自建站，选择「设置 → 添加Codex」，生成 10 分钟内有效的一次性接入码。
 2. 双击 AI Hub Client.exe，选择「绑定并连接」。通用包填写自己的 HTTPS 地址和接入码，从自建站下载的包只需填写接入码。请核对服务地址。

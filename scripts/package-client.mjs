@@ -62,7 +62,7 @@ async function windowsGui() {
       "resource:" + path.join(root, "client/windows/icons/codex.png") + ",codex.png",
       ...["System.Windows.Forms", "System.Drawing", "System.Web.Extensions"].map(lib => "reference:" + lib + ".dll")];
     execFileSync(compiler, [...(win ? ["/nologo", "/utf8output", "/codepage:65001"] : []),
-      ...flags.map(f => (win ? "/" : "-") + f), versionFile, path.join(root, "client/windows/Connector.cs")],
+      ...flags.map(f => (win ? "/" : "-") + f), versionFile, path.join(root, "client/windows/Language.cs"), path.join(root, "client/windows/Connector.cs")],
       { windowsHide: true, stdio: "inherit" });
     return await readFile(output);
   } finally { await rm(temp, { recursive: true, force: true }); }

@@ -148,6 +148,15 @@ function Test-Connector {
         Check-RowLayout $row
         if ($Preview) { Save-Preview $form ([IO.Path]::ChangeExtension($Preview,'.online.png')) }
 
+        $language = Field $form 'languageButton'
+        $language.PerformClick()
+        Await-Ui { $codexRow.Badge.Text -eq 'Online' -and $codexRow.Primary.Text -eq 'Disconnect' }
+        Check-RowLayout $row
+        if ($Preview) { Save-Preview $form ([IO.Path]::ChangeExtension($Preview,'.en.png')) }
+        if ((Get-Content (Join-Path $env:LOCALAPPDATA 'AIHubWebOSS\language.txt')) -ne 'en') { throw 'Language was not saved' }
+        $language.PerformClick()
+        Await-Ui { $codexRow.Badge.Text -eq '在线' }
+        if ($workerId -ne [int](Get-Content -LiteralPath (Join-Path $app 'codex.pid'))) { throw 'Language switch restarted the worker' }
         $relayFault = Join-Path $app 'relay-error-codex'
         [IO.File]::WriteAllText($relayFault,'test')
         Await-Ui { $codexRow.Badge.Text -eq '重连中' -and $codexRow.Details.Visible }
