@@ -1,9 +1,8 @@
 import { tr } from "./i18n.ts";
-import { useEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
-import { LoaderCircle, X, ZoomIn, ZoomOut } from "lucide-react";
+import { useEffect, useState } from "react";
+import { LoaderCircle, X } from "lucide-react";
 import type { FileRef } from "./api";
-import { Modal } from "./Modal";
+import { ImageViewer } from "./ImageViewer";
 import { discardOriginals, keepOriginal, readOriginal, type DraftFile } from "./draftOriginal";
 
 export type { DraftFile } from "./draftOriginal";
@@ -59,13 +58,6 @@ export function useDraftUpload(scope: string) {
 
 function OriginalViewer({ file, close }: { file: DraftFile; close: () => void }) {
   const [source, setSource] = useState<string | null>();
-  const image = useRef<HTMLImageElement>(null);
-  const [zoomWidth, setZoomWidth] = useState<number>();
-  const zoom = !!zoomWidth;
-  function toggleZoom() {
-    if (image.current) setZoomWidth(zoom ? undefined :
-      Math.max(image.current.naturalWidth, image.current.clientWidth * 2));
-  }
   useEffect(() => {
     let live = true;
     void readOriginal(file).catch(() => undefined).then(url => {
@@ -73,20 +65,12 @@ function OriginalViewer({ file, close }: { file: DraftFile; close: () => void })
     });
     return () => { live = false; };
   }, [file]);
-  const label = zoom ? tr("适应窗口") : tr("放大查看");
-  return createPortal(<Modal className="originalViewer" title={file.name} close={close}>
-    {source ? <div className="originalCanvas" data-zoom={zoom}>
-      <button type="button" aria-label={tr("切换图片缩放 ") + file.name} onClick={toggleZoom}>
-        <img ref={image} alt={file.name} src={source} style={{width: zoomWidth}} onError={() => setSource(null)} />
-      </button>
-    </div> : source === null ? <div className="originalMissing">
+  return <ImageViewer name={file.name} source={source} close={close} missing={
+    <div className="originalMissing">
       {file.thumbnail && <img src={file.thumbnail} alt={tr("缩略图")} />}
       <p>{tr("当前草稿没有可用的原图，请重新添加图片。")}</p>
-    </div> : <p role="status">{tr("正在读取原图…")}</p>}
-    {source && <button className="originalZoom" type="button" onClick={toggleZoom}>
-      {zoom ? <ZoomOut size={16} /> : <ZoomIn size={16} />}{label}
-    </button>}
-  </Modal>, document.body);
+    </div>
+  } />;
 }
 
 function FileFace({ name }: { name: string }) {

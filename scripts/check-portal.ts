@@ -839,11 +839,34 @@ try {
     await thumbnails.first().click();
     await expect(viewer.locator("img")).toHaveJSProperty("naturalWidth", 480);
     await expect(viewer.locator("img")).toHaveJSProperty("naturalHeight", 360);
-    const fit = await viewer.locator("img").evaluate(el => el.clientWidth);
+    const shownWidth = () => viewer.locator("img").evaluate(el => el.getBoundingClientRect().width);
+    const fit = await shownWidth();
     await viewer.getByRole("button", {name:"放大查看"}).click();
-    await expect.poll(() => viewer.locator("img").evaluate(el => el.clientWidth)).toBeGreaterThan(fit);
-    await viewer.locator("img").click();
-    await expect(viewer.locator("img")).toHaveJSProperty("clientWidth", fit);
+    await expect.poll(shownWidth).toBeGreaterThan(fit);
+    await viewer.locator(".originalCanvas button").click();
+    await expect.poll(shownWidth).toBe(fit);
+    if (width === 390) {
+      const session = await page.context().newCDPSession(page);
+      const box = (await viewer.locator(".originalCanvas").boundingBox())!;
+      const touch = (type: "touchStart" | "touchMove" | "touchEnd", ...xs: number[]) =>
+        session.send("Input.dispatchTouchEvent", { type, touchPoints: xs.map((x, id) =>
+          ({ x: box.x + box.width / 2 + x, y: box.y + box.height / 2, id })) });
+      await touch("touchStart", -35, 35);
+      await touch("touchMove", -90, 90);
+      await touch("touchEnd");
+      await expect.poll(shownWidth).toBeGreaterThan(fit * 2);
+      const left = async () => (await viewer.locator("img").boundingBox())!.x;
+      const before = await left();
+      await touch("touchStart", 0);
+      await touch("touchMove", 50);
+      await touch("touchEnd");
+      await expect.poll(left).toBeGreaterThan(before + 30);
+      await touch("touchStart", -100, 100);
+      await touch("touchMove", -20, 20);
+      await touch("touchEnd");
+      await expect.poll(shownWidth).toBe(fit);
+      await session.detach();
+    }
     await page.keyboard.press("Escape");
     await expect(viewer).toHaveCount(0);
     await thumbnails.first().hover();
@@ -1271,6 +1294,7 @@ try {
         if (itemCursor === "first-prompt" && itemReads.filter(c => c === itemCursor).length === 1)
           return route.fulfill({status:503, json:{error:"临时离线"}});
         return route.fulfill({json:{items:[{id:itemCursor,role:"user",files:[],
+          attachments:itemCursor === "first-prompt" ? [{name:"上传截图.png", preview:"/api/previews/"+sampleImage.id}] : [],
           text:itemCursor === "last-prompt" ? "最近一轮的提问" : "最早一轮的提问"}]}});
       }
       const cursor = query.get("cursor");
@@ -1285,7 +1309,11 @@ try {
       const turns = Array.from({length: cursor ? 8 : 1}, (_, i) => ({
         id: "turn-" + (last-i), status:"completed",
         nextItemCursor: last-i === 25 ? "last-tools" : last-i === 1 ? "first-prompt" : undefined,
-        items:[...(last-i === 24 ? [replyItem] : []), {id:"message-"+(last-i),role:"assistant",files:last-i === 1
+        items:[...(last-i === 24 ? [replyItem,
+          {id:"browser-step",role:"progress",files:[],text:'::browser-complete{title="已检查手机布局"}'},
+          {id:"browser-end",role:"assistant",files:[],text:'::browser-complete{title="已检查 \\"样例\\""}'},
+          {id:"browser-code",role:"assistant",files:[],text:'~~~\n::browser-complete{title="代码示例"}\n~~~'},
+        ] : []), {id:"message-"+(last-i),role:"assistant",files:last-i === 1
           ? [{...sampleImage, imageOffset:"对话 1\n\n".length}, packageFile, reportFile, {id:"c".repeat(64), name:"result.txt"}] : [],
           text:"对话 "+(last-i)+"\n\n"+(last-i === 1 ? richReply : "这是一段历史消息。".repeat(55))}],
       }));
@@ -1301,6 +1329,8 @@ try {
     assert.deepEqual(itemReads, ["last-tools","last-prompt"]);
     finishInitial();
     await expect(turns).toHaveCount(9);
+    await expect(transcript.locator(".browserActivity")).toHaveText(["已检查手机布局", '已检查 "样例"']);
+    await expect(transcript.locator("pre code")).toContainText('::browser-complete{title="代码示例"}');
     const questions = transcript.locator(".user .questionReplies");
     await expect(questions).toHaveCount(1);
     await expect(questions.locator("dt,dd")).toHaveText(replies.flatMap(row=>[row.question,row.answer]));
@@ -1366,7 +1396,23 @@ try {
     await expect(picture).toHaveAttribute("src", previewUrl);
     await picture.scrollIntoViewIfNeeded();
     await expect.poll(() => picture.evaluate(el => (el as HTMLImageElement).naturalWidth)).toBe(1);
-    await expect(first.locator(".inlineImage")).toHaveAttribute("href", previewUrl);
+    const chatUrl = page.url();
+    const windows = page.context().pages().length;
+    for (const selector of [".imageLink", ".inlineImage"]) {
+      const open = first.locator(selector);
+      await open.scrollIntoViewIfNeeded();
+      const top = await scroller.evaluate(el => el.scrollTop);
+      if (width === 1360) await open.click();
+      else await open.tap();
+      const original = page.locator("dialog.originalViewer");
+      await expect(original.locator("img")).toHaveAttribute("src", previewUrl);
+      await expect(original.locator("img")).toHaveJSProperty("naturalWidth", 1);
+      assert.equal(page.url(), chatUrl);
+      assert.equal(page.context().pages().length, windows);
+      await original.getByRole("button", {name:"关闭"}).click();
+      await expect(original).toHaveCount(0);
+      assert(Math.abs(await scroller.evaluate(el => el.scrollTop) - top) <= 2);
+    }
     await expect(first.locator(".bubble img")).toHaveCount(1);
     await expect(first).toContainText("外部图片");
     await expect(link).toHaveAttribute("href", base + packageFile.id);

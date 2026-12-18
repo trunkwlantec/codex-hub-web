@@ -126,6 +126,7 @@
   "切换图片缩放 ": "Toggle zoom: ",
   "缩略图": "Thumbnail",
   "当前草稿没有可用的原图，请重新添加图片。": "Original unavailable. Attach the image again.",
+  "原图加载失败，请关闭后重试。": "Could not load the image. Close and try again.",
   "正在读取原图…": "Loading original…",
   "消息附件": "Message attachments",
   "查看原图": "View original",

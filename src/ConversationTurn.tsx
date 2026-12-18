@@ -20,9 +20,12 @@ import type { Link, Root, Nodes } from "mdast";
 import type { ChatAttachment, ChangedFile, Item, Turn, TurnIssue } from "./api";
 import { useWorkspace } from "./workspace";
 import { copyText } from "./clipboard";
+import { ImageViewer } from "./ImageViewer";
 import { ChangeReview } from "./ChangeReview";
 
-function Attachment({ file }: { file: ChatAttachment }) {
+type ViewImage = (src: string, alt: string) => void;
+
+function Attachment({ file, view }: { file: ChatAttachment; view: ViewImage }) {
   const { base } = useWorkspace();
   const preview = file.preview?.startsWith("/api/previews/")
     ? base + file.preview.slice(5)
@@ -30,11 +33,10 @@ function Attachment({ file }: { file: ChatAttachment }) {
   const [failed, setFailed] = useState(false);
   if (preview && !failed)
     return (
-      <a
+      <button
+        type="button"
         className="imageLink"
-        href={preview}
-        target="_blank"
-        rel="noreferrer"
+        onClick={() => view(preview, file.name)}
         aria-label={tr("查看原图 ") + file.name}
       >
         <img
@@ -45,7 +47,7 @@ function Attachment({ file }: { file: ChatAttachment }) {
           alt={file.name}
           onError={() => setFailed(true)}
         />
-      </a>
+      </button>
     );
   return (
     <span className="attachmentName">
@@ -175,28 +177,31 @@ function questionReplies(body: string): QuestionReply[] | undefined {
   }
 }
 
-function InlineImage({ src, alt }: { src: string; alt: string }) {
+function InlineImage({ src, alt, view }: { src: string; alt: string; view: ViewImage }) {
   const [failed, setFailed] = useState(false);
   if (failed) return <span>{alt}</span>;
   return (
-    <a className="inlineImage" href={src} target="_blank" rel="noreferrer"
+    <button type="button" className="inlineImage" onClick={e => { e.preventDefault(); view(src, alt); }}
       aria-label={tr("查看原图 ") + alt}>
       <img loading="lazy" src={src} alt={alt} onError={() => setFailed(true)} />
-    </a>
+    </button>
   );
 }
 
 function Message({ item }: { item: Item }) {
   const { base } = useWorkspace();
+  const [viewing, setViewing] = useState<{ src: string; alt: string }>();
+  const view: ViewImage = (src, alt) => setViewing({ src, alt });
   const body = item.displayText ?? item.text;
   const downloads = item.files.filter(file => file.imageOffset === undefined);
   const replies = item.role === "user" ? questionReplies(body) : undefined;
   return (
     <div className={"message " + item.role}>
+      {viewing && <ImageViewer source={viewing.src} name={viewing.alt} close={() => setViewing(undefined)} />}
       {item.attachments?.length ? (
         <div className="messageAttachments">
           {item.attachments.map((file, index) => (
-            <Attachment key={file.preview || file.name + index} file={file} />
+            <Attachment view={view} key={file.preview || file.name + index} file={file} />
           ))}
         </div>
       ) : null}
@@ -239,7 +244,7 @@ function Message({ item }: { item: Item }) {
                   item.files.find(f => f.imageOffset === offset && /^[a-f0-9]{64}$/.test(f.id));
                 if (!file) return <span>{alt || tr("图片")}</span>;
                 const src = base + "previews/" + file.id;
-                return <InlineImage key={src} src={src} alt={alt || file.name} />;
+                return <InlineImage view={view} key={src} src={src} alt={alt || file.name} />;
               },
               a: ({ node, href, children }) => {
                 const index = node?.properties.dataDownload;
@@ -454,7 +459,21 @@ function FileChanges({
   );
 }
 
-type Block = { kind: "message"; item: Item } | { kind: "work"; items: Item[] };
+// Only interpret standalone activity markers. Examples in messages and code stay intact.
+function browserCompletionTitle(item: Item): string | undefined {
+  if (item.role !== "assistant" && item.role !== "progress") return;
+  const text = (item.displayText ?? item.text).trim();
+  const match = /^::browser-complete\{title=("(?:[^"\\]|\\.)*")\}$/.exec(text);
+  if (!match) return;
+  try {
+    return JSON.parse(match[1]).trim() || undefined;
+  } catch {
+    return;
+  }
+}
+
+type Block = { kind: "message"; item: Item } | { kind: "work"; items: Item[] }
+  | { kind: "browser"; id: string; title: string };
 const issueText: Record<TurnIssue["kind"], string> = {
   timeout: "模型接口连接超时。",
   connection: "连接模型接口时发生网络错误。",
@@ -491,7 +510,9 @@ export function ConversationTurn({
   const slowReply = !issue && waiting && slow;
   const blocks: Block[] = [];
   for (const item of turn.items) {
-    if (item.role === "tool" || (!live && item.role === "progress")) {
+    const title = browserCompletionTitle(item);
+    if (title) blocks.push({ kind: "browser", id: item.id, title });
+    else if (item.role === "tool" || (!live && item.role === "progress")) {
       const prev = blocks.at(-1);
       if (prev?.kind === "work") prev.items.push(item);
       else blocks.push({ kind: "work", items: [item] });
@@ -504,6 +525,11 @@ export function ConversationTurn({
   return (
     <section className="turn" data-turn-id={turn.id} aria-label={tr("对话轮次")}>
       {blocks.map((b, index) => {
+        if (b.kind === "browser") return (
+          <div className="timeLabel browserActivity" key={b.id}>
+            <Globe size={14} aria-hidden="true" />{b.title}
+          </div>
+        );
         if (b.kind === "work") {
           const next = blocks[index + 1];
           const showProgress =
