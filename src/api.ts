@@ -23,6 +23,7 @@ export interface Thread {
   reasoningEffort?: string;
 }
 export interface FileRef {
+  imageOffset?: number;
   id: string;
   name: string;
 }

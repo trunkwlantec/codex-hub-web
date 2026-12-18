@@ -879,6 +879,52 @@ test("model choices reach the create and follow-up tools only on explicit select
   }
 });
 
+test("assistant images stay scoped to the project or the exact thread visualization directory", async () => {
+  const old = process.env.CODEX_HOME;
+  const home = path.join(temp, "image-profile", ".codex");
+  const root = path.join(temp, "pictures");
+  const thread = randomUUID(), other = randomUUID();
+  const day = path.join(home, "visualizations", "2026", "12", "18");
+  const dir = path.join(day, thread);
+  const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+nmQAAAABJRU5ErkJggg==","base64");
+  const img = (folder: string) => path.join(folder, "sample image.png").replaceAll("\\", "/");
+  process.env.CODEX_HOME = home;
+  try {
+    for (const folder of [root, dir, path.join(day,other), path.join(home,"private")]) {
+      await mkdir(folder, { recursive:true });
+      await writeFile(img(folder), png);
+    }
+    const ref = "![desktop](<" + img(dir) + ">)";
+    const body = "✅\r\n" + ref + "\n![project](sample%20image.png)\n" + ref;
+    const found = await outputs(thread, root, body);
+    assert.deepEqual(found.map(f => f.imageOffset), [body.indexOf(ref),body.indexOf("![project]"),body.lastIndexOf(ref)]);
+    assert.equal(found[0].id, found[2].id);
+    assert.notEqual(found[0].id, found[1].id);
+    assert.deepEqual(await outputs(other, root, ref), []);
+    assert.deepEqual(await outputs(thread, root,
+      "![other](<"+img(path.join(day,other))+">) ![secret](<"+img(path.join(home,"private"))+">) " +
+      "[download](<"+img(dir)+">) ![remote](https://example.com/image.png)"), []);
+    for (const file of found.slice(0,2)) {
+      await assert.rejects(imagePreview(file.id,other), {statusCode:404});
+      await assert.rejects(download(file.id,thread), {statusCode:404});
+      const preview = await imagePreview(file.id,thread);
+      assert.equal(preview.mime,"image/png");
+      const chunks = [];
+      for await (const c of preview.stream) chunks.push(c);
+      assert.deepEqual(Buffer.concat(chunks),png);
+    }
+    await writeFile(img(dir), "<svg/>");
+    await assert.rejects(imagePreview(found[0].id), {statusCode:404});
+    await rm(img(dir));
+    const { link } = await import("node:fs/promises");
+    await link(img(root),img(dir));
+    await assert.rejects(imagePreview(found[0].id), {statusCode:404});
+  } finally {
+    if (old === undefined) delete process.env.CODEX_HOME;
+    else process.env.CODEX_HOME = old;
+  }
+});
+
 test("message previews use a registered raster attachment and keep typed requests intact", async () => {
   const thread = randomUUID(),
     request = randomUUID();

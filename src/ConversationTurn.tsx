@@ -175,9 +175,21 @@ function questionReplies(body: string): QuestionReply[] | undefined {
   }
 }
 
+function InlineImage({ src, alt }: { src: string; alt: string }) {
+  const [failed, setFailed] = useState(false);
+  if (failed) return <span>{alt}</span>;
+  return (
+    <a className="inlineImage" href={src} target="_blank" rel="noreferrer"
+      aria-label={tr("查看原图 ") + alt}>
+      <img loading="lazy" src={src} alt={alt} onError={() => setFailed(true)} />
+    </a>
+  );
+}
+
 function Message({ item }: { item: Item }) {
   const { base } = useWorkspace();
   const body = item.displayText ?? item.text;
+  const downloads = item.files.filter(file => file.imageOffset === undefined);
   const replies = item.role === "user" ? questionReplies(body) : undefined;
   return (
     <div className={"message " + item.role}>
@@ -202,7 +214,7 @@ function Message({ item }: { item: Item }) {
           <Markdown
             remarkPlugins={
               item.role === "assistant"
-                ? [remarkGfm, [downloadLinks, item.files], workbenchLinks]
+                ? [remarkGfm, [downloadLinks, downloads], workbenchLinks]
                 : [remarkGfm]
             }
             components={{
@@ -221,10 +233,17 @@ function Message({ item }: { item: Item }) {
                   <ExternalLink size={14} />
                 </a>
               ),
-              img: ({ alt }) => <span>{alt || tr("图片")}</span>,
+              img: ({ node, alt }) => {
+                const offset = node?.position?.start.offset;
+                const file = item.role === "assistant" && offset !== undefined &&
+                  item.files.find(f => f.imageOffset === offset && /^[a-f0-9]{64}$/.test(f.id));
+                if (!file) return <span>{alt || tr("图片")}</span>;
+                const src = base + "previews/" + file.id;
+                return <InlineImage key={src} src={src} alt={alt || file.name} />;
+              },
               a: ({ node, href, children }) => {
                 const index = node?.properties.dataDownload;
-                const file = typeof index === "string" && item.files[Number(index)];
+                const file = typeof index === "string" && downloads[Number(index)];
                 if (file) return (
                   <a className="downloadLink" href={base + "files/" + file.id}
                     download={file.name} title={file.name}>

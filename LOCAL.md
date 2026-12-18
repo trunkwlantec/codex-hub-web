@@ -13,7 +13,7 @@ npm run portal
 
 Open http://127.0.0.1:8080 and create a regular account. Sign out and pair from that account. Loopback HTTP works on one computer only. For other hosts, use a properly configured HTTPS [deployment](docs/deployment.md). The default SQLite directory is .data. The CLI and portal must use the same PORTAL_DATA.
 
-The pack command builds the web assets and release/codex-hub-client-windows-0.8.2.zip. By default the ZIP has no configured server. Set PORTAL_ORIGIN in the build process environment to embed an origin. The authenticated download always sets the public origin configured on the running portal. Never include a token or password in the ZIP.
+The pack command builds the web assets and release/codex-hub-client-windows-0.8.3.zip. By default the ZIP has no configured server. Set PORTAL_ORIGIN in the build process environment to embed an origin. The authenticated download always sets the public origin configured on the running portal. Never include a token or password in the ZIP.
 
 ## Standalone Windows workbench
 

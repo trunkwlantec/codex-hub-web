@@ -1071,6 +1071,20 @@ footer {
   justify-content: flex-end;
   max-width: 88%;
 }
+.bubble .inlineImage {
+  display: inline-block;
+  max-width: 100%;
+  vertical-align: middle;
+  cursor: zoom-in;
+}
+.inlineImage img {
+  display: block;
+  max-width: 100%;
+  max-height: min(54vh, 420px);
+  height: auto;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+}
 .imageLink img {
   display: block;
   width: 80px;

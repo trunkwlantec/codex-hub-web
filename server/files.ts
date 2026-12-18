@@ -9,7 +9,7 @@ import {
   open,
 } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { fileTypeFromBuffer } from "file-type";
 import { db, dataDir, problem, uuid } from "./store.ts";
 
@@ -114,15 +114,25 @@ export function messageAttachments(
 }
 
 export async function imagePreview(id: string, thread?: string) {
-  const file = (thread === undefined
+  const output = db.prepare("SELECT * FROM output_previews WHERE id=?").get(id);
+  const unavailable = () => problem("图片预览不可用", 404);
+  if (output && thread !== undefined && output.thread !== thread) throw unavailable();
+  const file = output?.file ?? (thread === undefined
     ? db.prepare("SELECT file FROM previews WHERE id=?").get(id)
     : db.prepare("SELECT file FROM previews JOIN preview_threads USING(id) WHERE id=? AND thread=?").get(id, thread))?.file;
-  const root = typeof file === "string" && previewRoot(file);
-  const unavailable = () => problem("图片预览不可用", 404);
-  if (!root || typeof file !== "string") throw unavailable();
-  const canonical = await realpath(file).catch(() => "");
-  if (path.relative(await realpath(root), canonical) !== path.basename(file))
-    throw unavailable();
+  if (typeof file !== "string") throw unavailable();
+  let canonical: string;
+  if (output) {
+    canonical = await outputImagePath(String(output.thread), String(output.root), file).catch(() => {
+      throw unavailable();
+    });
+  } else {
+    const root = previewRoot(file);
+    if (!root) throw unavailable();
+    canonical = await realpath(file).catch(() => "");
+    if (!canonical || path.relative(await realpath(root), canonical) !== path.basename(file))
+      throw unavailable();
+  }
   const expected = await stat(canonical).catch(() => {
     throw unavailable();
   });
@@ -293,8 +303,28 @@ async function checked(root: string, file: string) {
     throw problem("文件不可下载", 403);
   return { actual, info };
 }
+// Codex Desktop puts screenshots outside the project. Only allow this thread's
+// dated visualization folder, and verify the same boundary again at read time.
+async function outputImagePath(thread: string, root: string, file: string) {
+  if (!images.has(path.extname(file).slice(1).toLowerCase()) ||
+      /^(?:\\\\|\/\/)/.test(file) || file.replace(/^[a-z]:[\\/]/i, "").includes(":"))
+    throw problem("图片预览不可用", 404);
+  const home = path.resolve(process.env.CODEX_HOME || path.join(homedir(), ".codex"));
+  const relative = path.relative(home, file);
+  const parts = relative.split(path.sep);
+  if (uuid(thread) && parts[0] === "visualizations" && parts[4] === thread &&
+      parts.length === 6 && /^\d{4}\/\d{2}\/\d{2}$/.test(parts.slice(1, 4).join("/")) &&
+      !sensitive.test(parts[5])) {
+    const [base, actual] = await Promise.all([realpath(home), realpath(file)]);
+    if (path.relative(base, actual) !== relative) throw problem("图片预览不可用", 404);
+    return actual;
+  }
+  if (inside(home, file)) throw problem("图片预览不可用", 404);
+  return (await checked(root, file)).actual;
+}
+
 export async function outputs(thread: string, root: string, text: string) {
-  const files: { id: string; name: string }[] = [];
+  const files: { id: string; name: string; imageOffset?: number }[] = [];
   for (const match of text.matchAll(
     /!?\[[^\]\n]*\]\(\s*(?:<([^>]+)>|([^\n)]*))\s*\)/g,
   )) {
@@ -302,6 +332,16 @@ export async function outputs(thread: string, root: string, text: string) {
       let file = decodeURIComponent((match[1] || match[2]).trim());
       if (/^file:/i.test(file)) file = fileURLToPath(file);
       if (!file || /^[a-z]{2,}:/i.test(file) || file.startsWith("#")) continue;
+      if (match[0].startsWith("!") && images.has(path.extname(file).slice(1).toLowerCase())) {
+        if (/^(?:\\\\|\/\/)/.test(file) || file.replace(/^[a-z]:[\\/]/i, "").includes(":") ||
+            (!path.isAbsolute(file) && (!root || !path.isAbsolute(root)))) continue;
+        const actual = await outputImagePath(thread, root, path.resolve(root || "", file));
+        const id = createHash("sha256").update(thread + "\0output-image\0" + actual).digest("hex");
+        db.prepare("INSERT OR IGNORE INTO output_previews VALUES (?,?,?,?)").run(id, thread, root || "", actual);
+        // Match the exact Markdown occurrence, even when two images have the same name.
+        files.push({ id, name: path.basename(actual), imageOffset: match.index });
+        continue;
+      }
       const { actual } = await checked(root, file);
       const id = createHash("sha256")
         .update(thread + "\0" + actual)

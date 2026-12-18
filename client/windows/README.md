@@ -1,4 +1,4 @@
-# Codex Hub Client 0.8.2 · Windows
+# Codex Hub Client 0.8.3 · Windows
 
 **Codex Hub Client currently runs on Windows only.** On macOS, limitations in the Codex Desktop interface can prevent you from sending messages when switching between the web and desktop in the same chat. We’ve paused Mac client support. You can still use a browser on a Mac or phone to access a connected Windows machine.
 

@@ -38,7 +38,7 @@ Swipe across the tabs on your phone and tap your home or office PC to see its pr
   <img src="docs/screenshots/dashboard.en.png" width="72%" alt="Home and office host tabs, projects and chats in a desktop browser" />
 </p>
 
-**Codex Hub v0.8.2** can run on Docker Desktop or in a local Linux VM. **Codex Hub Client** runs alongside Codex Desktop on each Windows machine. The client connects out to your server, so the client itself needs no inbound port. Keep the host awake, online and signed in, with both apps running.
+**Codex Hub v0.8.3** can run on Docker Desktop or in a local Linux VM. **Codex Hub Client** runs alongside Codex Desktop on each Windows machine. The client connects out to your server, so the client itself needs no inbound port. Keep the host awake, online and signed in, with both apps running.
 
 ## From a bug report to a fix
 
@@ -46,7 +46,7 @@ Swipe across the tabs on your phone and tap your home or office PC to see its pr
 
 1. **Show the problem.** Paste a screenshot or attach a PDF, Word document, XLSX spreadsheet, Markdown, TXT, HTML or ZIP file. Open the thumbnail to inspect it before sending. Attach up to six files per message, 20 MB each.
 2. **Review the approach.** When the host supports it, choose **Plan**, review the proposal, then select **Implement plan**. Open the goal indicator to check progress, time and token usage.
-3. **Follow up from another device.** Sign in and open the same chat. Review file changes or download a linked result up to 100 MB. If the connection drops during submission, choose **Check again** before resending.
+3. **Follow up from another device.** Sign in and open the same chat. Review file changes, tap a screenshot in a reply to open the original, or download a linked result up to 100 MB. If the connection drops during submission, choose **Check again** before resending.
 
 The controls you see depend on the connected Codex version and session. Some approvals require the original desktop. Replies to asynchronous desktop questions are sent as a regular chat message, so the desktop question card may remain visible.
 

@@ -351,7 +351,10 @@ try {
   };
   const packageFile = { id: "a".repeat(64), name: windowsPackage };
   const reportFile = { id: "b".repeat(64), name: "汇总 01.pdf" };
+  const sampleImage = { id: "d".repeat(64), name: "preview.png" };
   const richReply = [
+    "![界面截图](C:/Users/demo/.codex/visualizations/2026/12/18/" + threadId + "/preview.png)",
+    "![外部图片](https://example.com/preview.png)",
     "[下载 Codex Hub Client v" + clientVersion + "](C:/demo/release/" + packageFile.name + ")",
     "[汇总报告](<file:///C:/reports/汇总%2001.pdf>) · [外部链接](https://example.com/" + packageFile.name + ")",
     "[本地同名甲](a/result.txt) · [本地同名乙](b/result.txt)",
@@ -414,6 +417,9 @@ try {
                 readState = { unread:false, revision:"read-from-web" };
                 return Response.json(readState);
               }
+              if (path === "previews/" + sampleImage.id)
+                return new Response(Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+nmQAAAABJRU5ErkJggg==", "base64"),
+                  { headers: { "content-type": "image/png" } });
               if (path === "files/" + packageFile.id)
                 return new Response(name + "下载样本", { headers: {
                   "content-type": "application/octet-stream",
@@ -1280,7 +1286,7 @@ try {
         id: "turn-" + (last-i), status:"completed",
         nextItemCursor: last-i === 25 ? "last-tools" : last-i === 1 ? "first-prompt" : undefined,
         items:[...(last-i === 24 ? [replyItem] : []), {id:"message-"+(last-i),role:"assistant",files:last-i === 1
-          ? [packageFile, reportFile, {id:"c".repeat(64), name:"result.txt"}] : [],
+          ? [{...sampleImage, imageOffset:"对话 1\n\n".length}, packageFile, reportFile, {id:"c".repeat(64), name:"result.txt"}] : [],
           text:"对话 "+(last-i)+"\n\n"+(last-i === 1 ? richReply : "这是一段历史消息。".repeat(55))}],
       }));
       return route.fulfill({json:{thread:{id:threadId,title:"家用电脑会话"}, turns,
@@ -1355,6 +1361,14 @@ try {
     await expect(first.locator("a[download]")).toHaveCount(3);
     await expect(first).not.toContainText(packageFile.name);
     const base = "/api/devices/" + ids[0] + "/tools/codex/files/";
+    const picture = first.getByRole("img", {name:"界面截图"});
+    const previewUrl = "/api/devices/" + ids[0] + "/tools/codex/previews/" + sampleImage.id;
+    await expect(picture).toHaveAttribute("src", previewUrl);
+    await picture.scrollIntoViewIfNeeded();
+    await expect.poll(() => picture.evaluate(el => (el as HTMLImageElement).naturalWidth)).toBe(1);
+    await expect(first.locator(".inlineImage")).toHaveAttribute("href", previewUrl);
+    await expect(first.locator(".bubble img")).toHaveCount(1);
+    await expect(first).toContainText("外部图片");
     await expect(link).toHaveAttribute("href", base + packageFile.id);
     await expect(first.getByRole("link",{name:"汇总报告"})).toHaveAttribute("href", base + reportFile.id);
     await expect(first.getByRole("link",{name:/本地同名/})).toHaveCount(0);
