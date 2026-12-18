@@ -19,7 +19,7 @@
     "test:portal-ui": "node scripts/check-portal.ts"
   },
   "dependencies": {
-    "@fastify/multipart": "^10.1.9",
+    "@fastify/multipart": "^10.1.10",
     "@fastify/static": "^11.0.0",
     "diff": "^8.0.4",
     "fastify": "^5.12.8",
