@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.8.4
+
+- Answer desktop questions in shared chats and shared Codex workspaces with send permission. Read-only recipients see the waiting status.
+- Added optional owner-only approval for new command and file change requests over HTTPS. Desktop approval remains the default.
+- Upgrade the portal and the Windows client. Existing pairings still work. Review the Codex hook on the Windows host before enabling mobile approvals.
+
 ## 0.8.3
 
 - Added optional HTTP pairing for trusted LAN IPs with a standalone Compose file and plaintext warnings. Public HTTP requires explicit opt-in on both ends. HTTPS remains the default.

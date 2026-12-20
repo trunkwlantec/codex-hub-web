@@ -7,6 +7,7 @@ import type { DesktopHistory } from "./desktop-history.ts";
 import { AppServerCodex } from "./app-server-codex.ts";
 import { collaborationCapability, scopedWritesCapability, wholeAgentCapability } from "../shared/collaboration.ts";
 import { codexAttention, codexThreadRunning as active } from "../shared/codex-attention.ts";
+import type { DesktopApprovals } from "./desktop-approvals.ts";
 import { codexApprovalCapability } from "../shared/codex-approval.ts";
 import { db, dataDir, getSetting, setSetting, problem, uuid } from "./store.ts";
 import {
@@ -122,6 +123,25 @@ function itemText(i: Row, thread: string, cwd: string) {
   };
 }
 export class Hub extends EventEmitter {
+  desktopApprovals?: DesktopApprovals;
+  async currentDesktopTurn(thread: string, turn: string) {
+    if (!this.online || thread === this.desktop.caller) return false;
+    const row = this.threads.find(t => t.id === thread);
+    if (row && (row.hostId !== "local" || row.archived || row.historyOnly)) return false;
+    const result = await this.desktop.call("read_thread", {
+      threadId: thread, hostId: "local", turnLimit: 1, includeOutputs: false, maxOutputCharsPerItem: 1000,
+    });
+    const head = result.turns?.[0];
+    return (!!row || result.thread?.id === thread) && !result.thread?.archived &&
+      (!result.thread?.id || result.thread.id === thread) && head?.id === turn && head.status === "inProgress";
+  }
+
+  approvalChanged(thread: string, turn: string, added: boolean) {
+    const row = this.threads.find(t => t.id === thread);
+    if (row) row.attention = this.desktopApprovals?.approvals(thread).length ? "approval" : codexAttention({status: row.status});
+    if (added) notify(thread, turn, "等待审批");
+    this.broadcast();
+  }
   questionCounts = new Map<string, number>();
   desktop: Pick<Desktop, "caller" | "tools" | "modelFields" | "ready" | "call">;
   private desktopHistory?: DesktopHistory;
@@ -194,6 +214,7 @@ export class Hub extends EventEmitter {
       error: this.error,
       revision: this.revision,
       tools: ["web_codex_shares", collaborationCapability, wholeAgentCapability, ...this.desktop.tools.keys(),
+        ...(this.desktopApprovals?.active ? [codexApprovalCapability] : []),
         ...(this.desktop.tools.has("send_message_to_thread") ? ["web_send_while_running"] : []),
         ...(this.desktop instanceof AppServerCodex
         ? [codexApprovalCapability, ...(this.desktop.supportsCollaborationWrites ? [scopedWritesCapability] : []),
@@ -395,7 +416,7 @@ export class Hub extends EventEmitter {
           const live = inProgress && (watch || this.desktop instanceof Desktop)
             ? await liveTurn(t.id, inProgress.id) : undefined;
           const native = d.thread?.status !== undefined || d.thread?.activeFlags !== undefined ? codexAttention(d.thread) : codexAttention(t);
-          const attention = native ?? (this.desktop instanceof Desktop && live?.questions.length ? "input" : null);
+          const attention = this.desktopApprovals?.approvals(t.id).length ? "approval" : native ?? (this.desktop instanceof Desktop && live?.questions.length ? "input" : null);
           if (live?.questions.length) this.questionCounts.set(t.id, live.questions.length);
           else this.questionCounts.delete(t.id);
           if (t.attention !== attention) {
@@ -701,7 +722,8 @@ export class Hub extends EventEmitter {
       historyUnavailable: response.historyUnavailable,
       ...controls,
       thread: { ...thread, ...response.thread, projectId: thread.projectId, readState: thread.readState,
-        attention: "questions" in controls && Array.isArray(controls.questions) && controls.questions.length ? "input" :
+        attention: this.desktopApprovals?.approvals(id).length ? "approval" :
+          "questions" in controls && Array.isArray(controls.questions) && controls.questions.length ? "input" :
           nativeAttention ?? (running && desktopQuestions ? "input" : null) },
       turns: await Promise.all((response.turns || []).map(completeTurn)),
       nextCursor: response.page?.nextCursor || null,

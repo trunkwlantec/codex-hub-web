@@ -1,9 +1,11 @@
 import { tr } from "./i18n.ts";
-import { CheckCircle2, CircleHelp, Send, ShieldAlert } from "lucide-react";
+import { CheckCircle2, CircleHelp, Copy, Send, ShieldAlert, Smartphone } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { CodexAttention } from "../shared/codex-attention";
-import { requestId, type DesktopQuestion, type Detail } from "./api";
+import { requestId, type DesktopQuestion, type Detail, type SharedInput } from "./api";
 import { useWorkspace, workspaceIsActive } from "./workspace";
+import { Modal } from "./Modal";
+import { copyText } from "./clipboard";
 import { useVisibleEffect } from "./foreground";
 
 type AnswerReceipt = { state: "pending" | "confirmed" | "rejected"; message: string };
@@ -13,12 +15,14 @@ export function questionKey(questions: DesktopQuestion[]) {
   return JSON.stringify(questions.map(q => [q.title, q.options]));
 }
 
-export function DesktopQuestions({ questions, thread, turn, finished, disabled, refresh }: {
+export function DesktopQuestions({ questions, thread, turn, finished, disabled, refresh, share }: {
+  share?: {account: string; base: string};
   questions: DesktopQuestion[]; thread: string; turn: string; finished: boolean;
   disabled: boolean; refresh: () => void;
 }) {
   const { api, prefix, device, grantId } = useWorkspace();
-  const key = prefix + "answers:" + thread + ":" + turn + ":" + questionKey(questions);
+  const base = share?.base;
+  const key = (share ? "portal:" + share.account + ":" + base : prefix) + "answers:" + thread + ":" + turn + ":" + questionKey(questions);
   const [drafts, setDrafts] = useState<Draft[]>(() => JSON.parse(sessionStorage.getItem(key) || "[]"));
   const [pending, setPending] = useState(() => sessionStorage.getItem(key + ":pending"));
   const [sent, setSent] = useState(() => !!sessionStorage.getItem(key + ":sent"));
@@ -39,10 +43,12 @@ export function DesktopQuestions({ questions, thread, turn, finished, disabled, 
   const [index, setIndex] = useState(() => Math.max(0, answers.findIndex(a => !a)));
   const question = questions[index];
   const draft = drafts[index] || { text: "" };
-  const editable = !grantId && !sent;
+  const editable = !sent;
+  const collapsedByDefault = finished && !share && !grantId;
   const locked = busy || !!pending;
-  const active = () => mounted.current && workspaceIsActive(device, "codex", grantId) &&
-    new URLSearchParams(location.search).get("thread") === thread;
+  const active = () => mounted.current && (share
+    ? new URLSearchParams(location.search).get("shared") === thread
+    : workspaceIsActive(device, "codex", grantId) && new URLSearchParams(location.search).get("thread") === thread);
 
   function update(value: Draft) {
     const next = [...drafts];
@@ -75,7 +81,7 @@ export function DesktopQuestions({ questions, thread, turn, finished, disabled, 
     let missing = 0;
     async function poll(id: string) {
       try {
-        const result = await api<AnswerReceipt>("actions/" + id, undefined, undefined,
+        const result = await api<AnswerReceipt>("actions/" + id, undefined, base,
           AbortSignal.any([life.signal, AbortSignal.timeout(8000)]));
         if (life.signal.aborted) return;
         accept(result, id);
@@ -92,7 +98,7 @@ export function DesktopQuestions({ questions, thread, turn, finished, disabled, 
     }
     void poll(pending);
     return () => { life.abort(); clearTimeout(timer); };
-  }, [pending, busy, api]);
+  }, [pending, busy, api, base]);
 
   async function submit() {
     if (sending.current || locked || disabled || !editable || count !== total || !active()) return;
@@ -101,10 +107,13 @@ export function DesktopQuestions({ questions, thread, turn, finished, disabled, 
     setError("");
     const id = requestId();
     try {
-      const current = await api<Detail>("threads/" + thread + "?view=recent", undefined, undefined, AbortSignal.timeout(10000));
+      const current: SharedInput = share
+        ? await api<SharedInput>("access?checkInput=1", undefined, base, AbortSignal.timeout(10000))
+        : await api<Detail>("threads/" + thread + "?view=recent", undefined, undefined, AbortSignal.timeout(10000))
+          .then(page => ({ questionTurn: page.thread.id === thread ? page.turns[0]?.id : undefined,
+            questionStatus: page.turns[0]?.status, desktopQuestions: page.desktopQuestions }));
       if (!active()) return;
-      if (current.thread.id !== thread || current.turns[0]?.id !== turn ||
-          current.turns[0]?.status !== (finished ? "completed" : "inProgress") ||
+      if (current.questionTurn !== turn || current.questionStatus !== (finished ? "completed" : "inProgress") ||
           questionKey(current.desktopQuestions || []) !== questionKey(questions)) {
         setError(tr("问题已更新，请核对后再回答"));
         refresh();
@@ -113,7 +122,7 @@ export function DesktopQuestions({ questions, thread, turn, finished, disabled, 
       const prompt = questions.map((q, i) => (i + 1) + ". " + q.title + "\n回答：" + answers[i]).join("\n\n");
       sessionStorage.setItem(key + ":pending", id);
       setPending(id);
-      const result = await api<AnswerReceipt>("actions", { id, threadId: thread, action: "send", prompt });
+      const result = await api<AnswerReceipt>("actions", share ? {id, prompt} : { id, threadId: thread, action: "send", prompt }, base);
       accept(result, id);
     } catch (e) {
       const status = (e as {status?: number}).status;
@@ -127,11 +136,11 @@ export function DesktopQuestions({ questions, thread, turn, finished, disabled, 
     }
   }
 
-  return <details className="desktopQuestions" open={!finished && !sent} data-sent={sent}>
+  return <details className="desktopQuestions" open={!collapsedByDefault && !sent} data-sent={sent}>
     <summary>
       {sent ? <CheckCircle2 size={17} /> : <CircleHelp size={17} />}
-      <strong aria-live="polite">{sent ? tr("回答已发送到会话") : finished ? tr("本轮已结束 · 查看问题") :
-        grantId ? tr("等待智能体所有者回答") : tr("请回答以下问题")}</strong>
+      <strong aria-live="polite">{sent ? tr("回答已发送到会话") : collapsedByDefault ? tr("本轮已结束 · 查看问题") :
+        tr("请回答以下问题")}</strong>
       {editable && <span>{tr("已答")} {count}/{total}</span>}
     </summary>
     {editable ? <>
@@ -176,17 +185,60 @@ export function CodexAttentionBadge({ kind }: { kind: CodexAttention }) {
   return <span className="codexAttentionBadge" role="img" aria-label={label} title={label}><Icon size={16} aria-hidden="true" /></span>;
 }
 
-export function CodexAttentionNotice({ kind, canAnswer = false, shared = false, managedApproval = false }: {
-  kind: CodexAttention; canAnswer?: boolean; shared?: boolean; managedApproval?: boolean;
+function RemoteApprovalHelp({ title }: { title?: string }) {
+  const { label } = useWorkspace();
+  const [open, setOpen] = useState(false);
+  const [feedback, setFeedback] = useState("");
+  async function copyTitle() {
+    if (!title) return;
+    try {
+      await copyText(title);
+      setFeedback(tr("已复制"));
+    } catch {
+      setFeedback(tr("请选中文字后手动复制"));
+    }
+  }
+  return <>
+    <button type="button" className="remoteApprovalHelp" onClick={() => { setFeedback(""); setOpen(true); }}>
+      <Smartphone size={16} aria-hidden="true" />{tr("如何在手机审批")}
+    </button>
+    {open && <Modal className="remoteApprovalDialog" title={tr("在手机上处理审批")} close={() => setOpen(false)}>
+      <p>{tr("打开手机 ChatGPT 的 Codex 或 Remote，选择对应主机和会话，核对操作后决定是否允许。")}</p>
+      <div className="remoteApprovalTarget">
+        <small>{tr("当前工作台")}</small>
+        <bdi>{label}</bdi>
+        {title && <>
+          <small>{tr("会话标题")}</small>
+          <bdi>{title}</bdi>
+          <button type="button" onClick={() => void copyTitle()}>
+            <Copy size={14} aria-hidden="true" />{feedback || tr("复制会话标题")}
+          </button>
+        </>}
+      </div>
+      <p>{tr("下次想直接在网页审批？在 Windows 接入端开启「网页审批」，再到 Codex 设置 → Hooks 审查并信任。已弹出的请求仍需在原端处理。")}</p>
+      <details>
+        <summary>{tr("首次使用或找不到主机？")}</summary>
+        <p>{tr("在主机的 ChatGPT 桌面端打开「设置 → 连接 → 控制此电脑」，选择设置或添加。用手机扫码，并确认两端使用同一 ChatGPT 账号和工作区。")}</p>
+        <a href="https://learn.chatgpt.com/docs/remote-connections" target="_blank" rel="noreferrer">{tr("查看官方配对指南")}</a>
+      </details>
+      <p className="subtle">{tr("保持主机唤醒并联网。返回后会自动同步，若手机上没有该请求，请在原桌面处理。")}</p>
+    </Modal>}
+  </>;
+}
+
+export function CodexAttentionNotice({ kind, canAnswer = false, shared = false, managedApproval = false, threadTitle }: {
+  kind: CodexAttention; canAnswer?: boolean; shared?: boolean; managedApproval?: boolean; threadTitle?: string;
 }) {
   const approval = kind === "approval";
   const Icon = approval ? ShieldAlert : CircleHelp;
-  return <div className="codexAttentionNotice" role="status">
+  const remote = approval && !shared && !managedApproval;
+  return <div className="codexAttentionNotice">
     <Icon size={18} aria-hidden="true" />
-    <div>
+    <div role="status">
       <strong>{approval ? tr("Codex 正在等待审批") : tr("Codex 正在等待回答")}</strong>
       <span>{approval && managedApproval ? tr("正在同步待审批的操作。") : canAnswer && !approval ? tr("请在下方填写并提交回答。") : shared ?
-        tr("请让会话所有者处理原会话中的提示。") : approval ? tr("请在运行该会话的 Codex 桌面端审批。") : tr("请在运行该会话的 Codex 桌面端回答。")}</span>
+        tr("请让会话所有者处理原会话中的提示。") : approval ? tr("请在已配对的手机 ChatGPT 或原桌面审批。") : tr("请在运行该会话的 Codex 桌面端回答。")}</span>
     </div>
+    {remote && <RemoteApprovalHelp title={threadTitle} />}
   </div>;
 }

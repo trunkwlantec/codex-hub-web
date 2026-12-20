@@ -34,7 +34,7 @@ Use both -f arguments for subsequent operations. This configuration replaces Cad
 
 ## Existing TLS proxy
 
-Build the Dockerfile with docker build -t codex-hub:0.8.3 . or use a versioned image you have already published. Run one portal with a persistent writable volume at /data, set PORTAL_ORIGIN to the exact public HTTPS origin, and proxy all paths including upgrades to port 8080 on a private network. Preserve the public Host header. No path prefix is supported. The portal personalizes the Windows download with this origin. Its ZIP checksum therefore differs from a generic release ZIP. Verify a site-specific ZIP against a digest obtained independently from the operator.
+Build the Dockerfile with docker build -t codex-hub:0.8.4 . or use a versioned image you have already published. Run one portal with a persistent writable volume at /data, set PORTAL_ORIGIN to the exact public HTTPS origin, and proxy all paths including upgrades to port 8080 on a private network. Preserve the public Host header. No path prefix is supported. The portal personalizes the Windows download with this origin. Its ZIP checksum therefore differs from a generic release ZIP. Verify a site-specific ZIP against a digest obtained independently from the operator.
 
 ## Backup and recovery
 

@@ -86,6 +86,11 @@ export interface Detail {
   turns: Turn[];
   nextCursor: string | null;
 }
+export interface SharedInput {
+  questionTurn?: string;
+  questionStatus?: string;
+  desktopQuestions?: DesktopQuestion[];
+}
 export interface DesktopQuestion {
   title: string;
   options: string[];

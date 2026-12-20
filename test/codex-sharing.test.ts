@@ -30,6 +30,8 @@ test("Codex sharing validates recipients and isolates reads, assets and revocati
   const submissions: Record<string, unknown>[] = [];
   const receiptIds = new Set<string>();
   let message = "first reply";
+  const questionTurn = randomUUID();
+  let openQuestion = false;
   let archivedAvailable = false;
   let finishSlow: (() => void) | undefined;
   const agent = connectDevice({ ...binding, origin }, { codex: {
@@ -39,6 +41,10 @@ test("Codex sharing validates recipients and isolates reads, assets and revocati
       if (path === root) return Response.json({ title: "Shared work" });
       if (path === "threads/" + thread + "?view=recent") return Response.json({
         thread: { id: thread, archived: false, status: { type: "active", activeFlags: ["waitingOnUserInput"] } },
+        ...(openQuestion ? {
+          turns:[{id:questionTurn,status:"completed",items:[{text:"private-tool-output"}]}],
+          desktopQuestions:[{title:"Pick one",options:["A","B"],private:"hidden"}],
+        } : {}),
         questions: [{ token: "private-token", questions: [{ question: "private-question" }] }],
       });
       if (path === "threads/" + otherThread + "/share" && archivedAvailable)
@@ -125,6 +131,10 @@ test("Codex sharing validates recipients and isolates reads, assets and revocati
   const attention = await request(bob, suffix + "access?checkInput=1");
   assert.deepEqual(attention.json(), { role: "operate", canOperate: true, canSendWhileRunning: true, attention: "input" });
   assert.equal((await request(stranger, suffix + "access?checkInput=1")).statusCode, 404);
+  openQuestion = true;
+  const input = await request(bob, suffix + "access?checkInput=1");
+  assert.deepEqual(input.json(), {role:"operate",canOperate:true,canSendWhileRunning:true,attention:"input",
+    questionTurn,questionStatus:"completed",desktopQuestions:[{title:"Pick one",options:["A","B"]}]});
   const form = new FormData();
   form.set("file", new Blob(["example"]), "example.txt");
   const uploaded = await fetch(origin + suffix + "uploads", { method: "POST", body: form,
@@ -147,6 +157,10 @@ test("Codex sharing validates recipients and isolates reads, assets and revocati
   assert.notEqual(submissions[0].id, submissions[2].id);
   assert.equal((await request(owner, manage + "/" + grant + "/role", { role: "read" })).statusCode, 200);
   assert.equal((await request(bob, suffix + "actions/" + id)).statusCode, 403);
+  const readOnly = (await request(bob, suffix + "access?checkInput=1")).json();
+  assert.equal(readOnly.attention,"input");
+  assert.equal(readOnly.desktopQuestions,undefined);
+  assert.equal((await request(bob, suffix + "actions", {id:randomUUID(),prompt:"1. Pick one\n回答：A"})).statusCode,403);
   const pending = request(bob, suffix + "history?cursor=held");
   const deadline = Date.now() + 3000;
   while (!finishSlow && Date.now() < deadline) await delay(20);

@@ -365,8 +365,11 @@ try {
   let readState: {unread:boolean; revision:string} | undefined;
   const readChanges: string[] = [];
   let homeFlags: string[] = [];
+  let visitorQuestion = "", visitorStatus = "inProgress";
+  const visitorAnswers: string[] = [];
   const sharedMessages: { id: string; role: "user"; text: string; files: [] }[] = [];
   let desktopGoal = "";
+  let desktopApproval = false;
   let promptCount = 0;
   const answerMessages: {action: string; threadId: string; prompt: string}[] = [];
   let promptsFinished = false;
@@ -403,7 +406,7 @@ try {
               online: true,
               lastSync: Date.now(),
               tools: name === "家用电脑" ? ["web_plan_mode", "web_thread_goal", "web_codex_shares", codexApprovalCapability,
-                ...(supportsAppend ? ["web_send_while_running"] : [])] : [],
+                ...(supportsAppend ? ["web_send_while_running"] : [])] : (desktopApproval && activeApproval ? [codexApprovalCapability] : []),
               revision: 1,
               error: "",
             }),
@@ -435,7 +438,7 @@ try {
               }
               if (path === `threads/${threadId}/share`) return Response.json({ title: "独立共享会话", canSend: true });
               if (path.startsWith(`threads/${threadId}/share/history`))
-                return Response.json({ title: "独立共享会话", turns: homeFlags.length ? [{ id: liveTurn, status: "inProgress", items: sharedMessages }] :
+                return Response.json({ title: "独立共享会话", attention: visitorQuestion ? null : undefined, turns: homeFlags.length ? [{ id: liveTurn, status: visitorStatus, items: sharedMessages }] :
                   [{id:"answered",status:"completed",items:[replyItem]}],
                   nextCursor: null });
               const pendingThread = name === "家用电脑" && homeFlags.length > 0 ?
@@ -451,6 +454,10 @@ try {
                 }
 
                 await gate;
+                if (visitorQuestion && action.prompt?.includes(visitorQuestion)) {
+                  assert.equal(action.threadId,threadId);
+                  visitorAnswers.push(action.prompt);
+                }
                 if (action.prompt === "从单条共享会话发送")
                   sharedMessages.push({ id: action.id, role: "user", text: action.prompt, files: [] });
                 return Response.json({ state: "confirmed", threadId, message: "已同步" });
@@ -489,7 +496,11 @@ try {
                   archived: true, title: second ? "归档第二页" : "归档第一页" }], nextCursor: second ? null : "next" });
               }
               if (path.split("?")[0] === "threads/" + threadId) {
-                if (pendingThread) return Response.json({ thread: pendingThread, turns: [{ id: liveTurn, status: "inProgress", items: [] }], nextCursor: null });
+                if (pendingThread) return Response.json({ thread: pendingThread,
+                  desktopQuestions: visitorQuestion ? [{title:visitorQuestion,options:["甲","乙"]}] : undefined, turns: [{ id: liveTurn, status: visitorStatus, items: [] }], nextCursor: null });
+                if (name === "办公电脑" && desktopApproval)
+                  return Response.json({ thread: { ...thread, status: { type: "active", activeFlags: ["waitingOnApproval"] } },
+                    turns: [{ id: liveTurn, status: "inProgress", items: [] }], nextCursor: null });
                 if (name === "办公电脑" && promptCount)
                   return Response.json({ thread: promptsFinished ? thread : { ...thread, status: { type: "active", activeFlags: [] }, attention: "input" },
                     turns: [{ id: liveTurn, status:promptsFinished ? "completed" : "inProgress", items: [] }], nextCursor: null,
@@ -618,8 +629,40 @@ try {
         await expect(page.getByRole("button", {name:"设置目标"})).toHaveCount(0);
         const syncGoal = async (status: string) => {
           desktopGoal = status;
-          await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+          agents[i].announce();
         };
+        desktopApproval = true;
+        await syncGoal("");
+        const help = page.getByRole("button", { name: "如何在手机审批" });
+        await expect(help).toBeVisible({timeout:8000});
+        await help.click();
+        const guide = page.getByRole("dialog", {name:"在手机上处理审批"});
+        await expect(guide.locator("bdi")).toHaveText(["办公电脑","办公电脑会话"]);
+        await expect(guide.getByRole("button",{name:"复制会话标题"})).toBeVisible();
+        await guide.locator("summary").click();
+        await expect(guide.getByRole("link")).toHaveAttribute("href", "https://learn.chatgpt.com/docs/remote-connections");
+        assert(await guide.evaluate(el => el.scrollWidth <= el.clientWidth));
+        await expect(page.locator(".codexApprovalCard")).toHaveCount(0);
+        activeApproval = { token:randomUUID(), kind:"files", command:"*** Update File: test.txt", cwd:"C:/test",
+          expiresAt:Date.now()+90000, canAllow:true, canDeny:true, submitted:false };
+        agents[i].announce();
+        await expect(guide).toHaveCount(0, {timeout:8000});
+        const card = page.locator(".codexApprovalCard");
+        await expect(card).toContainText("*** Update File: test.txt");
+        await expect(card.getByRole("button", {name:"允许一次"})).toBeVisible();
+        await expect(card.getByRole("button", {name:"拒绝"})).toBeVisible();
+        await expect(card.locator("time")).toBeVisible();
+        activeApproval = undefined;
+        agents[i].announce();
+        await expect(card).toHaveCount(0);
+        await expect(help).toBeVisible();
+        desktopApproval = false;
+        await page.evaluate(() => {
+          document.dispatchEvent(new Event("freeze"));
+          document.dispatchEvent(new Event("resume"));
+        });
+        await expect(guide).toHaveCount(0, {timeout:8000});
+        await expect(help).toHaveCount(0);
         await syncGoal("active");
         await page.getByRole("button", { name: "会话目标 · 进行中" }).click();
         const goalDialog = page.getByRole("dialog", {name:"会话目标"});
@@ -979,11 +1022,13 @@ try {
       homeFlags = ["waitingOnApproval"];
       agents[0].announce();
       await expect(page.getByText("Codex 正在等待审批", { exact: true })).toBeVisible();
+      await expect(page.locator(".remoteApprovalHelp")).toHaveCount(0);
       const approvalToken = randomUUID();
-      activeApproval = { token: approvalToken, kind: "command", command: "echo approval fixture", cwd: "C:/test",
+      activeApproval = { token: approvalToken, kind: "command", command: "echo approval fixture", cwd: "C:/test", expiresAt: Date.now() + 90000,
         canAllow: true, canDeny: true, submitted: false };
       const queue = page.getByRole("region", { name: "Codex 待审批请求" });
       await expect(queue.getByText("echo approval fixture")).toBeVisible();
+      await expect(queue.locator("time")).toBeVisible();
       assert.deepEqual(approvalDecisions, []);
       await queue.getByRole("button", { name: "允许一次" }).click();
       await expect(queue).toHaveCount(0);
@@ -1149,6 +1194,19 @@ try {
         await composer.fill("从共享的 Codex 发送");
         await visitor.getByRole("button", { name: "发送消息", exact: true }).click();
         await expect.poll(() => writes.length).toBe(before + 1);
+        homeFlags = ["executing"];
+        supportsAppend = true;
+        visitorQuestion = "共享工作台问题";
+        await visitor.goto(origin + "?sharedAgent=" + ids[0] + "&thread=" + threadId);
+        const questions = visitor.locator(".desktopQuestions");
+        await expect(questions).toContainText(visitorQuestion);
+        await questions.getByRole("radio", {name:"甲"}).check();
+        await questions.getByRole("button", {name:"发送回答"}).click();
+        await expect.poll(() => visitorAnswers.slice()).toEqual(["1. 共享工作台问题\n回答：甲"]);
+        visitorQuestion = "";
+        homeFlags = [];
+        supportsAppend = false;
+        agents[0].announce();
         await outgoing.getByRole("button", { name: "取消共享给 " + shareRecipient.name }).click();
         await page.getByRole("dialog", { name: "取消共享" }).getByRole("button", { name: "确认取消" }).click();
         await expect(outgoing.getByText("已取消共享给 " + shareRecipient.name)).toBeVisible();
@@ -1204,6 +1262,25 @@ try {
         agents[0].announce();
         await expect(sharedInput).toHaveAttribute("placeholder", "给当前会话追加消息…", { timeout: 8000 });
         await expect(sharedSend).toBeEnabled();
+        visitorQuestion = "单条共享问题";
+        await visitor.setViewportSize({width:390,height:844});
+        await expect(questions).toContainText(visitorQuestion, {timeout:8000});
+        await questions.getByRole("radio", {name:"乙"}).check();
+        await questions.getByRole("button", {name:"发送回答"}).click();
+        await expect(questions).toContainText("回答已发送到会话");
+        assert.equal(visitorAnswers[1],"1. 单条共享问题\n回答：乙");
+        await expect(sharedInput).toHaveValue("从单条共享会话发送");
+        visitorQuestion = "";
+        await expect(questions).toHaveCount(0, {timeout:8000});
+        visitorQuestion = "已结束轮次中的新问题";
+        visitorStatus = "completed";
+        await expect(questions).toContainText(visitorQuestion, {timeout:8000});
+        await expect(questions.getByRole("radio", {name:"乙"})).toBeVisible();
+        await expect(questions).toContainText("开启新一轮对话");
+        visitorQuestion = "";
+        visitorStatus = "inProgress";
+        await expect(questions).toHaveCount(0, {timeout:8000});
+        await visitor.setViewportSize({width:1280,height:720});
         await pasteScreenshot(visitor.getByRole("textbox", { name: "协作消息" }));
         await expect(visitor.getByLabel("移除 image.png")).toBeVisible();
         await expect(visitor.locator(".sharedComposer .draftImage img")).toBeVisible();
@@ -1219,7 +1296,9 @@ try {
           await expect(sharedInput).toHaveValue("");
           await sharedInput.fill("下一条草稿");
         } finally { release(); }
-        await expect.poll(() => writes.length).toBe(before + 2);
+        // One ordinary message and one answer through each of the two grants.
+        await expect.poll(() => writes.length).toBe(before + 4);
+        assert.equal(new Set(writes.slice(before)).size, 4);
         await expect(visitor.locator(".outgoingMessage")).toHaveCount(0);
         await expect(visitor.getByText("从单条共享会话发送", { exact: true })).toHaveCount(1);
         await expect(visitor.getByText("已发送", { exact: true })).toHaveCount(0);

@@ -3,7 +3,7 @@ import { tr, locale } from "./i18n.ts";
 import { useCallback, useLayoutEffect, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useVisibleEffect } from "./foreground";
 import { ArrowLeft, ArrowUpRight, CircleAlert, CircleCheck, Eye, ChevronRight, FolderOpen, MessageSquare, Monitor, Search, Send, Share2, UserPlus, UsersRound } from "lucide-react";
-import { api, type Item, type Turn } from "./api";
+import { api, type Item, type Turn, type SharedInput } from "./api";
 import { Modal } from "./Modal";
 import { ConversationTurn } from "./ConversationTurn";
 import { ConversationViewport, HistoryPager, useLoadAtTop } from "./ConversationHistory";
@@ -11,7 +11,7 @@ import { Workspace } from "./workspace";
 import { fullAgentScope, shareRoleLabel, wholeAgentScope, type ShareRole } from "../shared/collaboration";
 import { toolIcons, toolLabels, type ToolId } from "../shared/tools";
 import { SharedComposer, type SharedOutgoing } from "./SharedComposer";
-import { CodexAttentionNotice } from "./CodexAttention";
+import { CodexAttentionNotice, DesktopQuestions, questionKey } from "./CodexAttention";
 import { codexThreadRunning, type CodexAttention } from "../shared/codex-attention";
 import "./shared-codex.css";
 
@@ -31,7 +31,7 @@ const ownerPath = (device: string, thread: string) =>
   "codex-shares/" + encodeURIComponent(device) + "/" + encodeURIComponent(thread);
 const errorText = (e: unknown) => e instanceof Error ? e.message : tr("请求失败");
 const statusCode = (e: unknown) => (e as { status?: number })?.status;
-type ShareAccess = { role: ShareRole; canOperate: boolean; canSendWhileRunning?: boolean; attention?: CodexAttention | null };
+type ShareAccess = SharedInput & { role: ShareRole; canOperate: boolean; canSendWhileRunning?: boolean; attention?: CodexAttention | null };
 const threadWrite = { writeMode: "thread" };
 const threadWriteNotice = () => tr("接收者可以在此会话发送消息和上传附件。Codex 按原会话的工作区和审批设置执行。");
 
@@ -412,7 +412,6 @@ export function SharedCodexConversation({ id, account, back, agent, navigation, 
   const checkAccess = !agent || !!agent.checkThreadAccess;
   const permissions = checkAccess ? access : agent!;
   const [page, setPage] = useState<SharedPage | null>(null);
-  const legacyAttentionTurn = useRef<string | undefined>(undefined);
   const head = page?.turns[0];
   const running = codexThreadRunning(head);
   const [outgoing, setOutgoing] = useState<SharedOutgoing | null>(null);
@@ -426,9 +425,12 @@ export function SharedCodexConversation({ id, account, back, agent, navigation, 
     const timer = setTimeout(() => setOutgoing(null), 30000);
     return () => clearTimeout(timer);
   }, [outgoing, inHistory]);
-  legacyAttentionTurn.current = !agent && page && page.attention === undefined && running ? head?.id : undefined;
-  const attention = page?.attention === undefined ?
-    (legacyAttentionTurn.current && access.attentionTurn === legacyAttentionTurn.current ? access.attention : null) : page.attention;
+  const inputTurn = !agent && !page?.historyUnavailable && (running || head?.status === "completed") &&
+    page?.attention !== "approval" ? head?.id : undefined;
+  const sameTurn = inputTurn && access.attentionTurn === inputTurn &&
+    (!access.questionTurn || (access.questionTurn === inputTurn && access.questionStatus === head?.status));
+  const questions = sameTurn && permissions.canOperate && access.questionTurn === inputTurn ? access.desktopQuestions : undefined;
+  const attention = page?.attention ?? (sameTurn ? access.attention : null);
   const [error, setError] = useState("");
   const [revoked, setRevoked] = useState(false);
   useEffect(() => {
@@ -456,12 +458,18 @@ export function SharedCodexConversation({ id, account, back, agent, navigation, 
     if (!checkAccess) return;
     const life = new AbortController();
     let timer: ReturnType<typeof setTimeout>;
+    // Check settled turns once, then keep polling only if a question remains open.
+    let settledRole: ShareRole | undefined;
     async function refreshAccess() {
-      const attentionTurn = legacyAttentionTurn.current;
+      const attentionTurn = settledRole ? undefined : inputTurn;
       try {
         const result = await api<ShareAccess>("access" + (attentionTurn ? "?checkInput=1" : ""), undefined, base,
           AbortSignal.any([life.signal, AbortSignal.timeout(8000)]));
-        if (!life.signal.aborted) setAccess({ ...result, attentionTurn });
+        if (life.signal.aborted) return;
+        settledRole = head?.status === "completed" && !result.attention &&
+          (result.questionTurn === inputTurn && result.questionStatus === head.status || result.role === settledRole)
+          ? result.role : undefined;
+        setAccess({ ...result, attentionTurn });
       } catch (e) {
         if (life.signal.aborted) return;
         if ([401, 404].includes(statusCode(e) ?? 0)) { finish(); return; }
@@ -471,7 +479,7 @@ export function SharedCodexConversation({ id, account, back, agent, navigation, 
     }
     void refreshAccess();
     return () => { life.abort(); clearTimeout(timer); };
-  }, [base, checkAccess]);
+  }, [base, checkAccess, inputTurn, head?.status, refreshKey]);
   useVisibleEffect(() => {
     const life = new AbortController();
     let timer: ReturnType<typeof setTimeout>;
@@ -553,7 +561,12 @@ export function SharedCodexConversation({ id, account, back, agent, navigation, 
       <h1 className="chatTitle">{page?.title || tr("会话")}</h1>
       <div className="topActions">{tr(shareRoleLabel[permissions.role])}</div>
     </div>
-    {!revoked && attention && <CodexAttentionNotice kind={attention} shared />}
+    {!revoked && head && questions?.length ? (
+      <DesktopQuestions key={JSON.stringify([id, head.id, questionKey(questions)])}
+        thread={id} turn={head.id} share={{account,base}} questions={questions} finished={!running}
+        disabled={!!outgoing?.pending || (running && !permissions.canSendWhileRunning)}
+        refresh={() => setRefreshKey(key => key + 1)} />
+    ) : !revoked && attention && <CodexAttentionNotice kind={attention} shared />}
     <ConversationViewport thread={revoked ? null : id} scroll={scroll} stick={stick}>
       <article className="conversation">
         {revoked ? <p role="status">{tr("共享已取消或不存在。")}</p> : <>

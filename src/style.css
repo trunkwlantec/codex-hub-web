@@ -240,6 +240,31 @@ button:hover:not(:disabled) {
 .codexAttentionNotice > svg { flex: none; margin-top: 2px; }
 .codexAttentionNotice strong, .codexAttentionNotice span { display: block; }
 .codexAttentionNotice span { margin-top: 2px; font-size: .87rem; }
+.remoteApprovalHelp, .remoteApprovalTarget button {
+  display: inline-flex; gap: 6px; align-items: center; justify-content: center;
+  font-size: .91rem; font-weight: 600; border-radius: 9px; min-height: 38px;
+}
+.remoteApprovalHelp {
+  flex: none; align-self: center; margin-left: auto; padding: 6px 12px;
+  border: 1px solid light-dark(#e6cfa7, #906638);
+}
+.remoteApprovalHelp:hover:not(:disabled) { background: light-dark(#ffebc4, #503821); }
+.remoteApprovalDialog { line-height: 1.55; overflow-wrap: anywhere; }
+.remoteApprovalDialog p:last-child { margin-bottom: 0; }
+.remoteApprovalDialog summary { cursor: pointer; font-weight: 600; }
+.remoteApprovalDialog a, .remoteApprovalTarget button { color: var(--link); }
+.remoteApprovalTarget {
+  display: grid; justify-items: start; padding: 12px 14px; border-radius: 12px;
+  margin: 12px 0 16px; background: var(--side);
+}
+.remoteApprovalTarget small { color: var(--quiet); }
+.remoteApprovalTarget bdi + small { margin-top: 8px; }
+.remoteApprovalTarget button { margin-left: -6px; }
+@media (max-width: 640px) {
+  .codexAttentionNotice { flex-wrap: wrap; gap: 5px 8px; padding: 9px 12px; }
+  .codexAttentionNotice > div { flex: 1; min-width: 0; }
+  .remoteApprovalHelp { flex-basis: calc(100% - 26px); }
+}
 .desktopQuestions {
   flex: none; min-width: 0; color: var(--ink);
   background: var(--side); border-bottom: 1px solid var(--line);

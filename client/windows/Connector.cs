@@ -226,6 +226,7 @@ namespace AiHub {
         readonly TableLayoutPanel body;
         readonly ActionButton languageButton = new ActionButton("",Color.Empty) { Name = "languageSwitch", Width = 82 };
         readonly ActionButton detect = new ActionButton(Language.T("重新检测"),Color.Empty);
+        readonly ActionButton approvalsButton = new ActionButton("", Color.Empty) { Name = "webApprovals", Width = 128 };
         readonly ActionButton logsButton = new ActionButton(Language.T("运行日志"),Color.Empty);
         readonly RuntimeLog runtimeLog = new RuntimeLog(Path.Combine(
             Environment.GetEnvironmentVariable("LOCALAPPDATA") ?? Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
@@ -289,16 +290,21 @@ namespace AiHub {
             codex.Rebind.Click += async delegate { await Connect(codex,true); };
             codex.Details.Click += delegate { OpenError(codex); };
             RefreshRow(codex);
-            var footer = new TableLayoutPanel { Dock = DockStyle.Top, Height = 38, ColumnCount = 2,
+            var footer = new TableLayoutPanel { Dock = DockStyle.Top, Height = 42, ColumnCount = 3,
                 RowCount = 1, Margin = Padding.Empty };
             footer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
             footer.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            footer.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            approvalsButton.Anchor = AnchorStyles.Right;
+            approvalsButton.Margin = new Padding(0,0,6,0);
+            approvalsButton.Click += async delegate { await ConfigureApprovals(); };
             var note = TextLabel(Language.T("关闭窗口即断开，下次打开需手动连接。"),9);
             note.ForeColor = Muted;
             logsButton.Anchor = AnchorStyles.Right;
             logsButton.Margin = Padding.Empty;
             footer.Controls.Add(note,0,0);
-            footer.Controls.Add(logsButton,1,0);
+            footer.Controls.Add(approvalsButton,1,0);
+            footer.Controls.Add(logsButton,2,0);
             AddRow(body,footer);
             languageButton.Click += delegate {
                 Language.Toggle();
@@ -912,7 +918,37 @@ namespace AiHub {
             }
             return null;
         }
+        bool ApprovalConfigured() {
+            return codex.Loaded && File.Exists(Path.Combine(codex.DataRoot,"web-approval","enabled.json"));
+        }
+        async Task ConfigureApprovals() {
+            bool disable = ApprovalConfigured();
+            string title = Language.T("网页审批");
+            if (!disable && !codex.Origin.StartsWith("https://", StringComparison.OrdinalIgnoreCase)) {
+                MessageBox.Show(this, Language.T("网页审批只支持 HTTPS 绑定。当前连接仍使用桌面审批。"), title);
+                return;
+            }
+            string message = disable ? Language.T("关闭网页审批并移除 Codex Hub 的钩子？审批将交回桌面。") :
+                Language.T("开启后，本机 Codex 的命令和文件变更请求可由绑定账号在网页审批。命令、路径和变更内容将通过服务端转发。90 秒未处理或断线时交回桌面。") +
+                "\r\n\r\n" + Language.T("将向用户的 hooks.json 添加 PermissionRequest 钩子。请在 Codex 设置 → Hooks 中审查并信任。是否开启？");
+            if (MessageBox.Show(this,message,title,MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
+            codex.Busy = true;
+            approvalsButton.Enabled = codex.Primary.Enabled = codex.Rebind.Enabled = false;
+            try {
+                await Script(codex,"approvals.ps1",disable ? "-Action Disable" : "-Action Enable","{}");
+                if (!closing) MessageBox.Show(this, disable ? Language.T("已恢复桌面审批。") :
+                    Language.T("请到 Codex 设置 → Hooks 审查并信任 Codex Hub 钩子。已弹出的审批仍需在原端处理。"), title);
+            } catch (Exception error) {
+                if (!closing) MessageBox.Show(this,error.Message,title,MessageBoxButtons.OK,MessageBoxIcon.Error);
+            } finally {
+                codex.Busy = false;
+                if (!closing) RefreshRow(codex);
+            }
+        }
         void RefreshRow(ToolRow row) {
+            bool configured = ApprovalConfigured();
+            approvalsButton.Enabled = row.Loaded && !row.Loading && !row.Busy && (configured || row.Bound);
+            approvalsButton.Text = configured ? Language.T("网页审批 · 开") : Language.T("网页审批 · 关");
             if (row.Loading) { row.UpdateStatus(Language.T("读取中"),Language.T("正在读取本机绑定。"),Muted,GrayTint); return; }
             if (!row.Loaded) { row.UpdateStatus(Language.T("读取失败"),Language.T("无法读取本机接入设置。"),Red,RedTint); return; }
             if (row.Busy) { row.UpdateStatus(Language.T("连接中"),Language.T("正在检查接入并启动连接。"),Amber,AmberTint); return; }
@@ -982,6 +1018,7 @@ namespace AiHub {
                 if (closing) return;
                 StopWorker(row);
                 if (rebind || !row.Bound) {
+                    if (ApprovalConfigured()) await Script(row,"approvals.ps1","-Action Disable","{}");
                     await ReadSettings(row,false,true);
                     if (closing || !row.Loaded) return;
                 }

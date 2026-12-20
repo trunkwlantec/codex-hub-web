@@ -988,7 +988,7 @@ export function Workbench() {
             refresh={() => void refreshInBackground("thread",load(id))} />}
         <CodexApprovals key={id} endpoint={approvalEndpoint} fallback={id && health.online && attention &&
           !(attention === "input" && selectedDetail?.desktopQuestions?.length) &&
-          <CodexAttentionNotice kind={attention} canAnswer={hasQuestions} shared={!!grantId} managedApproval={!!approvalEndpoint} />} />
+          <CodexAttentionNotice threadTitle={thread?.title} kind={attention} canAnswer={hasQuestions} shared={!!grantId} managedApproval={!!approvalEndpoint} />} />
         {thread?.historyOnly && (
           <div className="pastThread">
             <div>

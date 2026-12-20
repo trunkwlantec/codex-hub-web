@@ -17,4 +17,5 @@ export type CodexApproval = {
   canAllow: boolean;
   canDeny: boolean;
   submitted: boolean;
+  expiresAt?: number;
 };

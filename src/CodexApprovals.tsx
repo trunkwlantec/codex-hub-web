@@ -50,6 +50,7 @@ export function CodexApprovals({ endpoint, fallback }: { endpoint?: string; fall
     {error && <p role="alert" className="codexApprovalError">{error}</p>}
     {approvals.map(approval => <article key={approval.token} className="codexApprovalCard">
       <h2><ShieldAlert size={17} aria-hidden="true" />{tr(title[approval.kind])}</h2>
+      {approval.expiresAt && <p className="muted">{tr("仅限本次操作，超时交回桌面。截止时间")} <time dateTime={new Date(approval.expiresAt).toISOString()}>{new Date(approval.expiresAt).toLocaleTimeString()}</time></p>}
       {approval.reason && <p>{approval.reason}</p>}
       {approval.cwd && <p className="codexApprovalPath">{tr("工作目录")} <code>{approval.cwd}</code></p>}
       {approval.command && <pre aria-label={tr("待审批命令")}>{approval.command}</pre>}

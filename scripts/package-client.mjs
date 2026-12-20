@@ -95,6 +95,9 @@ for (const f of [...(await readdir(path.join(root,"shared"))).filter(f=>f.endsWi
   await include(f, app + f);
 files["Codex Hub Client.exe"] = await windowsGui();
 await include("client/windows/client-ui.ps1", app + "scripts/client-ui.ps1", "ps");
+await include("scripts/approvals.ps1", app + "scripts/approvals.ps1", "ps");
+await include("scripts/approval-config.mjs", app + "scripts/approval-config.mjs");
+await include("scripts/permission-hook.mjs", app + "scripts/permission-hook.mjs");
 await include("scripts/connect.ps1", app + "scripts/connect.ps1", "ps");
 await writeFile(path.join(root, "release", filename), zipSync(files, { level: 9, mtime: new Date(2020, 0, 1) }));
 console.log("release/" + filename);

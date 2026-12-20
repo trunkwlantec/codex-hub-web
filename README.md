@@ -38,7 +38,7 @@ Swipe across the tabs on your phone and tap your home or office PC to see its pr
   <img src="docs/screenshots/dashboard.en.png" width="72%" alt="Home and office host tabs, projects and chats in a desktop browser" />
 </p>
 
-**Codex Hub v0.8.3** can run on Docker Desktop or in a local Linux VM. **Codex Hub Client** runs alongside Codex Desktop on each Windows machine. The client connects out to your server, so the client itself needs no inbound port. Keep the host awake, online and signed in, with both apps running.
+**Codex Hub v0.8.4** can run on Docker Desktop or in a local Linux VM. **Codex Hub Client** runs alongside Codex Desktop on each Windows machine. The client connects out to your server, so the client itself needs no inbound port. Keep the host awake, online and signed in, with both apps running.
 
 ## From a bug report to a fix
 
@@ -49,6 +49,20 @@ Swipe across the tabs on your phone and tap your home or office PC to see its pr
 3. **Follow up from another device.** Sign in and open the same chat. Review file changes, tap a screenshot in a reply to open the original, or download a linked result up to 100 MB. If the connection drops during submission, choose **Check again** before resending.
 
 The controls you see depend on the connected Codex version and session. Some approvals require the original desktop. Replies to asynchronous desktop questions are sent as a regular chat message, so the desktop question card may remain visible.
+
+In **Shared with me**, recipients with permission to send messages can select options or type answers to desktop questions. Read-only recipients see the waiting status. Neither sharing a chat nor sharing a Codex instance grants approval rights.
+
+## Approve requests from a phone (optional, Windows v0.8.4 or later)
+
+Codex Desktop handles approvals by default. To review new requests from your phone, set this up on the Windows host before leaving.
+
+1. Pair over HTTPS. Select **Approval · Off** in Codex Hub Client and confirm. Rebinding requires enabling it again.
+2. In Codex Desktop, open **Settings → Hooks** or **Review hooks**. Inspect the **Codex Hub · Web approval** permission hook and trust it if you agree. Restart Codex if needed. The client switch shows configuration only. Check trust in Codex itself.
+3. Keep both apps online. On the phone, sign in with the account that paired the host. Open the chat, review the directory, command or patch and permissions, then allow once or deny.
+
+Your portal relays commands, file paths and proposed changes. The client adds a user-level [Codex hook](https://developers.openai.com/codex/hooks/) in `%CODEX_HOME%\hooks.json` (default `%USERPROFILE%\.codex\hooks.json`), preserving an existing configuration in `hooks.json.before-codex-hub`. Select **Approval · On** to remove the client's entry.
+
+Only new Bash and apply_patch requests that match the active chat and turn qualify. Existing prompts, subagents and unsupported requests stay on the desktop. A disconnect or 90 seconds without a decision returns control to Codex. Closing the page never approves a request.
 
 ## Share only what a teammate needs
 

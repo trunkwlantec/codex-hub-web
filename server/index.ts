@@ -1,6 +1,7 @@
 import Fastify, { type FastifyReply } from "fastify";
 import { randomBytes } from "node:crypto";
 import { AppServerCodex } from "./app-server-codex.ts";
+import { DesktopApprovals } from "./desktop-approvals.ts";
 import { DesktopHistory } from "./desktop-history.ts";
 import multipart from "@fastify/multipart";
 import serve from "@fastify/static";
@@ -120,15 +121,17 @@ app.post<{ Params: { id: string }; Body: { revision?: string } }>("/api/read-sta
   req => hub.markRead(req.params.id, req.body?.revision));
 app.get<{ Params: { thread: string } }>("/api/approvals/:thread", req => {
   const { thread } = req.params;
-  if (!appServer || !codexEnabled || !uuid(thread)) throw problem("网页审批不可用", 404);
-  return { approvals: appServer.approvals(thread) };
+  const approvals = appServer ?? hub.desktopApprovals;
+  if (!approvals || !codexEnabled || !uuid(thread)) throw problem("网页审批不可用", 404);
+  return { approvals: approvals.approvals(thread) };
 });
 app.post<{ Params: { thread: string }; Body: { token?: unknown; decision?: unknown } }>("/api/approvals/:thread", { bodyLimit: 4096 }, async req => {
   const { thread } = req.params;
-  if (!appServer || !codexEnabled || !uuid(thread)) throw problem("网页审批不可用", 404);
+  const approvals = appServer ?? hub.desktopApprovals;
+  if (!approvals || !codexEnabled || !uuid(thread)) throw problem("网页审批不可用", 404);
   const { token, decision } = req.body ?? {};
   if (!uuid(token) || (decision !== "accept" && decision !== "decline")) throw problem("审批请求无效");
-  await appServer.decideApproval(thread, token, decision);
+  await approvals.decideApproval(thread, token, decision);
   return { ok: true };
 });
 app.get<{ Params: { id: string; turn: string } }>(
@@ -319,6 +322,14 @@ if (existsSync(binding)) {
       readFileSync(binding, "utf8").replace(/^\uFEFF/, ""),
     );
     connector = connectDevice(config, tools, packaged ? console.log : undefined);
+    if (packaged && codexEnabled && !appServer && new URL(config.origin).protocol === "https:") {
+      hub.desktopApprovals = new DesktopApprovals({
+        root: resolve(dataDir, "web-approval"), device: config.id, origin: config.origin,
+        connected: () => hub.online && !!connector?.connectionStatus().connected,
+        current: (thread, turn) => hub.currentDesktopTurn(thread, turn),
+        changed: (thread, turn, added) => hub.approvalChanged(thread, turn, added),
+      });
+    }
   } catch {
     if (packaged) throw Error("Codex 绑定配置无效，请重新运行接入程序。");
     console.error("Codex 绑定配置无效，请重新运行客户端接入程序。");
@@ -348,6 +359,7 @@ const cleanup = setInterval(
 );
 async function close() {
   clearTimeout(pendingChange);
+  hub.desktopApprovals?.close();
   connector?.close();
   if (hub.desktop instanceof AppServerCodex) hub.desktop.close();
   history?.close();

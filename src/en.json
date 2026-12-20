@@ -796,5 +796,19 @@
   "已重置「{0}」的密码": "Reset the password for “{0}”.",
   "确认从标签栏移除「{0}」？": "Remove “{0}” from the tab bar?",
   "完整权限 · 仅限可信账号": "Full access · Trusted accounts only",
-  "接收者可以查看和管理此 Codex 的所有会话、访问附件和发送指令。这些操作可能修改主机文件。若只需查看，请单独共享一条只读会话。": "Recipients can view and manage all chats on this Codex instance, access attachments and send instructions. Their actions may change files on this host. For viewing only, share a single read-only chat."
+  "接收者可以查看和管理此 Codex 的所有会话、访问附件和发送指令。这些操作可能修改主机文件。若只需查看，请单独共享一条只读会话。": "Recipients can view and manage all chats on this Codex instance, access attachments and send instructions. Their actions may change files on this host. For viewing only, share a single read-only chat.",
+  "审批请求已失效，请刷新后核对。": "This approval expired. Refresh to check the current request.",
+  "仅限本次操作，超时交回桌面。截止时间": "One operation only. Returns to desktop at",
+  "下次想直接在网页审批？在 Windows 接入端开启「网页审批」，再到 Codex 设置 → Hooks 审查并信任。已弹出的请求仍需在原端处理。": "For future web approvals, enable Web approval in the Windows client, then review and trust the hook under Codex Settings → Hooks. Existing prompts stay on the original device.",
+  "请在已配对的手机 ChatGPT 或原桌面审批。": "Review this request in ChatGPT on your paired phone or on the original desktop.",
+  "如何在手机审批": "How to approve on mobile",
+  "在手机上处理审批": "Review an approval on mobile",
+  "打开手机 ChatGPT 的 Codex 或 Remote，选择对应主机和会话，核对操作后决定是否允许。": "Open Codex or Remote in the ChatGPT mobile app. Select the matching host and chat, then review the action before deciding.",
+  "当前工作台": "Current workspace",
+  "会话标题": "Chat title",
+  "复制会话标题": "Copy chat title",
+  "首次使用或找不到主机？": "Need to pair your phone?",
+  "在主机的 ChatGPT 桌面端打开「设置 → 连接 → 控制此电脑」，选择设置或添加。用手机扫码，并确认两端使用同一 ChatGPT 账号和工作区。": "In ChatGPT on the host, go to Settings → Connections → Control this PC. Select Set up or Add and scan the QR code with your phone. Use the same ChatGPT account and workspace on both devices.",
+  "查看官方配对指南": "View pairing instructions",
+  "保持主机唤醒并联网。返回后会自动同步，若手机上没有该请求，请在原桌面处理。": "Keep the computer awake and online. This page syncs when you return. If the request is missing on mobile, review it on the original desktop."
 }

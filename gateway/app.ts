@@ -12,6 +12,7 @@ import { Relay } from "./relay.ts";
 import { Store, sessionAge, fault, type SessionWriteMode } from "./store.ts";
 import { gatewayOrigin, idPattern } from "../shared/link.ts";
 import { isToolId, toolLabels, type ToolId } from "../shared/tools.ts";
+import type { Detail } from "../src/api.ts";
 import { codexAttention } from "../shared/codex-attention.ts";
 import { codexApprovalCapability } from "../shared/codex-approval.ts";
 import { collaborationCapability, fullAgentScope, projectPattern, scopedWritesCapability,
@@ -399,12 +400,30 @@ export async function portal(options: { directory: string; origin: string; pushT
       canSendWhileRunning: canOperate && grant.writeMode !== "thread" ? undefined :
         canOperate && !!codex?.tools.includes("web_send_while_running") };
     if (req.query.checkInput !== "1" || !peer || !codex?.online) return access;
-    // Older connectors omit the current waiting state from sanitized shared history.
-    return tracked(req, reply, recipient, () => !!store.incomingShare(recipient, id), async signal => {
-      const status = await relay.toolJson<{ thread?: { status?: unknown; activeFlags?: unknown; attention?: unknown }; questions?: unknown[] }>(
+    // Shared history omits the question controls, including completed turns
+    // that still contain unanswered asynchronous questions.
+    const allowed = () => {
+      const current = store.incomingShare(recipient, id);
+      return current?.role === grant.role && current?.writeMode === grant.writeMode;
+    };
+    return tracked(req, reply, recipient, allowed, async signal => {
+      const status = await relay.toolJson<Detail>(
         peer, "threads/" + grant.thread + "?view=recent", undefined,
         AbortSignal.any([signal, AbortSignal.timeout(4000)])).catch(() => undefined);
-      return { ...access, attention: status?.questions?.length ? "input" : codexAttention(status?.thread) };
+      if (signal.aborted || !allowed()) throw fault(403, "共享权限已变更");
+      if (!status?.thread || status.thread.id !== grant.thread) return access;
+      const head = status.turns?.[0];
+      const questions = status.desktopQuestions;
+      const hasQuestions = Array.isArray(questions) && questions.length > 0 &&
+        questions.every(q => typeof q?.title === "string" && q.title.trim() &&
+          Array.isArray(q.options) && q.options.every(option => typeof option === "string"));
+      const attention = status.questions?.length || hasQuestions ? "input" : codexAttention(status.thread);
+      // Never return the private thread detail, tool IDs, or native approval tokens.
+      if (!head?.id || !["inProgress","completed"].includes(head.status) ||
+          status.thread.archived || status.thread.historyOnly) return { ...access, attention };
+      return { ...access, attention, questionTurn: head.id, questionStatus: head.status,
+        desktopQuestions: canOperate && grant.writeMode === "thread" && hasQuestions
+          ? questions.map(({title, options}) => ({title, options})) : undefined };
     });
   });
   type AgentTarget = { device: string; grant: string };
