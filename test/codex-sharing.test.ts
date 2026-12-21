@@ -31,21 +31,25 @@ test("Codex sharing validates recipients and isolates reads, assets and revocati
   const receiptIds = new Set<string>();
   let message = "first reply";
   const questionTurn = randomUUID();
+  const nativeToken = randomUUID();
   let openQuestion = false;
   let archivedAvailable = false;
   let finishSlow: (() => void) | undefined;
   const agent = connectDevice({ ...binding, origin }, { codex: {
-    status: () => ({ online: true, error: "", lastSync: Date.now(), revision: 1, tools: ["web_codex_shares", "web_send_while_running"] }),
+    status: () => ({ online: true, error: "", lastSync: Date.now(), revision: 1, tools: ["web_codex_shares", "web_send_while_running","web_plan_mode","web_goal_mode","web_thread_goal"] }),
     async request({ path, method }, transfer) {
       requests.push(path);
       if (path === root) return Response.json({ title: "Shared work" });
       if (path === "threads/" + thread + "?view=recent") return Response.json({
         thread: { id: thread, archived: false, status: { type: "active", activeFlags: ["waitingOnUserInput"] } },
         ...(openQuestion ? {
-          turns:[{id:questionTurn,status:"completed",items:[{text:"private-tool-output"}]}],
+          turns:[{id:questionTurn,status:"completed",items:[{id:"plan-item",proposedPlan:true,text:"private-tool-output"}]}],
+          goal:{objective:"shared goal",status:"paused",tokensUsed:2,tokenBudget:null,private:"private-budget"},
           desktopQuestions:[{title:"Pick one",options:["A","B"],private:"hidden"}],
         } : {}),
-        questions: [{ token: "private-token", questions: [{ question: "private-question" }] }],
+        questions: [{ token: "private-token", questions: [{ question: "private-question" }] },
+          {threadId:thread, turnId:questionTurn, token:nativeToken, questions:[{id:"pick",question:"Choose",options:[]}]},
+          {threadId:thread, turnId:questionTurn, token:randomUUID(), questions:[{isSecret:true,id:"secret",question:"private-secret"}]}],
       });
       if (path === "threads/" + otherThread + "/share" && archivedAvailable)
         return Response.json({ title: "Archived work", canSend: false });
@@ -155,11 +159,41 @@ test("Codex sharing validates recipients and isolates reads, assets and revocati
   assert.equal((await request(cara, otherGrant + "actions/" + id)).statusCode, 404);
   assert.equal((await request(cara, otherGrant + "actions", { id, prompt })).statusCode, 200);
   assert.notEqual(submissions[0].id, submissions[2].id);
+  const workbench = suffix + "access?checkInput=1&workbench=1";
+  const meta = await request(bob,workbench);
+  assert.equal(meta.statusCode,200);
+  assert.ok(!meta.body.includes(nativeToken) && !meta.body.includes("private-") && !meta.body.includes(thread));
+  const controls = meta.json().controls;
+  assert.equal(controls.goal.objective,"shared goal");
+  assert.deepEqual(controls.planItems,["plan-item"]);
+  assert.equal(controls.questions.length,1);
+  const commands = suffix + "commands";
+  const answer = {id:randomUUID(), action:"answer",threadId:otherThread,token:controls.questions[0].token,answers:{pick:"yes"}};
+  assert.equal((await request(cara,otherGrant+"commands",answer)).statusCode,409);
+  assert.equal((await request(bob,commands,{...answer,token:nativeToken})).statusCode,409);
+  assert.equal((await request(bob,commands,{...answer,action:"delete"})).statusCode,403);
+  assert.equal((await request(bob,commands,{...answer,action:"approve"})).statusCode,403);
+  assert.equal((await request(bob,commands,answer)).statusCode,200);
+  assert.deepEqual(submissions.at(-1),{id:submissions.at(-1)!.id,threadId:thread,action:"answer",token:nativeToken,answers:{pick:"yes"}});
+  const execute = {id:questionTurn,planTurn:questionTurn,action:"executePlan"};
+  assert.equal((await request(bob,commands,{...execute,planTurn:randomUUID()})).statusCode,409);
+  assert.equal((await request(bob,commands,execute)).statusCode,200);
+  assert.deepEqual(submissions.at(-1),{...execute,threadId:thread});
+  assert.equal((await request(bob,suffix+"actions/"+questionTurn)).statusCode,200);
+  assert.equal((await request(bob,commands,{id:randomUUID(),action:"goalResume",tokenBudget:20,threadId:otherThread})).statusCode,200);
+  assert.equal(submissions.at(-1)!.threadId,thread);
+  assert.equal((await request(bob,suffix+"actions",{id:randomUUID(),prompt,model:"m",thinking:"high",mode:"plan"})).statusCode,200);
+  assert.equal(submissions.at(-1)!.mode,"plan");
+  assert.equal(submissions.at(-1)!.model,"m");
   assert.equal((await request(owner, manage + "/" + grant + "/role", { role: "read" })).statusCode, 200);
   assert.equal((await request(bob, suffix + "actions/" + id)).statusCode, 403);
   const readOnly = (await request(bob, suffix + "access?checkInput=1")).json();
   assert.equal(readOnly.attention,"input");
   assert.equal(readOnly.desktopQuestions,undefined);
+  assert.equal((await request(bob,workbench)).json().controls,undefined);
+  assert.equal((await request(bob,commands,answer)).statusCode,403);
+  assert.equal((await request(bob,suffix+"models")).statusCode,403);
+  assert.equal((await request(stranger,suffix+"events")).statusCode,404);
   assert.equal((await request(bob, suffix + "actions", {id:randomUUID(),prompt:"1. Pick one\n回答：A"})).statusCode,403);
   const pending = request(bob, suffix + "history?cursor=held");
   const deadline = Date.now() + 3000;

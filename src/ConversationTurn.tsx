@@ -1,5 +1,6 @@
 import { tr, activityText } from "./i18n.ts";
 import { Fragment, useEffect, useState } from "react";
+import { Modal } from "./Modal";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import {
@@ -9,6 +10,9 @@ import {
   FileDiff,
   ChevronDown,
   FileText,
+  ListChecks,
+  Download,
+  Maximize2,
   LoaderCircle,
   Terminal,
   Globe,
@@ -135,7 +139,7 @@ function workbenchLinks() {
       });
   };
 }
-export function ReplyCopy({ text }: { text: string }) {
+export function ReplyCopy({ text, label = tr("复制回复") }: { text: string; label?: string }) {
   const [state, setState] = useState("");
   async function copy() {
     try {
@@ -149,8 +153,8 @@ export function ReplyCopy({ text }: { text: string }) {
     <button
       type="button"
       className="replyCopy"
-      aria-label={tr("复制回复")}
-      title={tr("复制回复")}
+      aria-label={label}
+      title={label}
       onClick={copy}
     >
       {state === tr("已复制") ? <Check size={13} /> : <Copy size={13} />}
@@ -287,6 +291,40 @@ function Message({ item }: { item: Item }) {
       )}
     </div>
   );
+}
+
+function PlanResult({ item, live }: { item: Item; live: boolean }) {
+  const [expanded, setExpanded] = useState(true);
+  const [reading, setReading] = useState(false);
+  const text = item.displayText ?? item.text;
+  function download() {
+    const url = URL.createObjectURL(new Blob([text], {type:"text/markdown;charset=utf-8"}));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "plan.md";
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+  return <div className="planResult">
+    <div className="planToolbar">
+      <button className="planToggle" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
+        <ListChecks size={18} aria-hidden="true" />
+        {live ? tr("编写计划") : tr("计划")}
+        {expanded ? <ChevronDown size={15} /> : <ChevronRight size={15} />}
+      </button>
+      <ReplyCopy text={text} label={tr("复制计划")} />
+      <button className="icon" aria-label={tr("下载计划")} title={tr("下载计划")} onClick={download}>
+        <Download />
+      </button>
+      <button className="planOpen" onClick={() => setReading(true)}>
+        <Maximize2 size={14} aria-hidden="true" />{tr("打开计划")}
+      </button>
+    </div>
+    {expanded && <Message item={item} />}
+    {reading && <Modal title={tr("计划")} className="planReader" close={() => setReading(false)}>
+      <Message item={item} />
+    </Modal>}
+  </div>;
 }
 
 function duration(ms?: number | null) {
@@ -551,7 +589,7 @@ export function ConversationTurn({
               index === final &&
               blocks[index - 1]?.kind !== "work" &&
               time && <div className="timeLabel">{time}</div>}
-            <Message item={b.item} />
+            {b.item.proposedPlan ? <PlanResult item={b.item} live={live} /> : <Message item={b.item} />}
           </Fragment>
         );
       })}
@@ -571,7 +609,7 @@ export function ConversationTurn({
           partial={!!turn.nextItemCursor}
         />
       )}
-      {final >= 0 && blocks[final].kind === "message" && (
+      {final >= 0 && blocks[final].kind === "message" && !blocks[final].item.proposedPlan && (
         <ReplyCopy text={(blocks[final] as { item: Item }).item.text} />
       )}
       {(issue || slowReply) && (

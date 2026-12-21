@@ -407,8 +407,8 @@ export class Store {
     return this.db.prepare("SELECT device,thread,role,writeMode FROM codex_shares WHERE id=? AND recipient=?")
       .get(id, recipient) as { device: string; thread: string; role: ShareRole; writeMode: SessionWriteMode } | undefined;
   }
-  sessionShareRequest(grant: string, id: string, reserve = false) {
-    if (reserve) this.db.prepare("INSERT OR IGNORE INTO codex_share_requests VALUES (?,?,?)").run(grant, id, randomUUID());
+  sessionShareRequest(grant: string, id: string, reserve = false, verifiedPlanTurn?: string) {
+    if (reserve) this.db.prepare("INSERT OR IGNORE INTO codex_share_requests VALUES (?,?,?)").run(grant, id, verifiedPlanTurn ?? randomUUID());
     return this.db.prepare("SELECT localId FROM codex_share_requests WHERE grantId=? AND requestId=?").get(grant, id)?.localId as string | undefined;
   }
   recordSessionShareUpload(grant: string, id: string) {

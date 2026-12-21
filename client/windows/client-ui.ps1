@@ -5,43 +5,10 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
 Set-Location -LiteralPath $root
 if ($Action -eq 'Detect') {
-    $uninstall = @(
-        'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*'
-        'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*'
-        'HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*'
-    )
-    $programs = @(Get-ItemProperty -Path $uninstall -ErrorAction SilentlyContinue)
-    $packages = @(
-        if (Get-Command Get-AppxPackage -ErrorAction SilentlyContinue) {
-            Get-AppxPackage -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Name
-        }
-    )
-    $catalog = @(
-        @{ Key='codex'; Process='Codex'; Name='^(?:OpenAI )?Codex(?: Desktop)?'; Package='^OpenAI\.Codex$';
-           Paths=@('Programs\Codex\Codex.exe','Codex\Codex.exe') }
-    )
-    $roots = @($env:LOCALAPPDATA,$env:ProgramFiles,${env:ProgramFiles(x86)}) | Where-Object { $_ }
-    $detected = @{}
-    foreach ($entry in $catalog) {
-        $name = $entry.Name + '(?: v?\d+(?:\.\d+)*(?:[-+][\w.-]+)?)?(?: \([^)]*\))?$'
-        $running = @(Get-Process -Name $entry.Process -ErrorAction SilentlyContinue)
-        if ($entry.Key -eq 'codex') {
-            # A standalone codex.exe CLI does not establish that the desktop app is installed.
-            $running = @($running | Where-Object { $_.Path -and
-                ([IO.Path]::GetFileName($_.Path) -ceq 'Codex.exe' -or $_.Path -match '\\OpenAI\.Codex_') })
-        }
-        $present = [bool](@($packages -match $entry.Package).Count -or
-            @($programs | Where-Object { $_.DisplayName -match $name }).Count -or $running.Count)
-        if (!$present) {
-            $present = [bool]@(foreach ($directory in $roots) {
-                foreach ($relative in $entry.Paths) {
-                    if (Test-Path -LiteralPath (Join-Path $directory $relative) -PathType Leaf -ErrorAction SilentlyContinue) { $true }
-                }
-            }).Count
-        }
-        $detected[$entry.Key] = $present
-    }
-    $detected | ConvertTo-Json -Compress
+    $pkg = Get-AppxPackage -Name OpenAI.Codex -ErrorAction SilentlyContinue | Select-Object -First 1
+    $available = $pkg -and (Test-Path -LiteralPath (Join-Path $pkg.InstallLocation 'app/ChatGPT.exe') -PathType Leaf) -and
+        (Test-Path -LiteralPath (Join-Path $pkg.InstallLocation 'app/resources/codex.exe') -PathType Leaf)
+    @{codex=[bool]$available} | ConvertTo-Json -Compress
     return
 }
 $defaultData = Join-Path $env:LOCALAPPDATA 'AIHubWebOSS'

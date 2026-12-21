@@ -38,11 +38,13 @@ import { useUnreadThreads } from "./useUnreadThreads";
 import { ConversationTurn } from "./ConversationTurn";
 import { ArchiveList } from "./ArchiveList";
 import { UsagePanel } from "./UsagePanel";
-import { PlanQuestions, SessionGoal } from "./SessionControls";
+import { PlanDecision, PlanQuestions, SessionGoal } from "./SessionControls";
 import { CodexAttentionNotice, DesktopQuestions, questionKey } from "./CodexAttention";
 import { CodexApprovals } from "./CodexApprovals";
 import { codexApprovalCapability } from "../shared/codex-approval";
-import { codexAttention } from "../shared/codex-attention";
+import { codexAttention, type CodexAttention } from "../shared/codex-attention";
+import { shareRoleLabel } from "../shared/collaboration";
+import type { SharedDetail } from "./shared-thread";
 import { ShareCodexDialog } from "./SharedCodex";
 import {
   ModelPicker,
@@ -72,6 +74,7 @@ const blank: Health = {
 };
 type Submission = {
   request: string;
+  feedbackKey?: string;
   scope: string;
   text: string;
   files: string[];
@@ -79,12 +82,18 @@ type Submission = {
   previous: string[];
 };
 
-export function Workbench() {
+type SingleThread = {
+  id:string; ownerName?:string; navigation:React.ReactNode; drawer?:boolean; legacy:boolean;
+  onActivity?:(value:{id:string; running:boolean; attention:CodexAttention | null}) => void;
+};
+export function Workbench({ single }: { single?: SingleThread } = {}) {
   useLanguage();
   const { api, base, prefix, device, grantId, onConnectionChange } = useWorkspace();
   const queryParams = new URLSearchParams(location.search);
-  const initial = queryParams.get("thread"),
-    initialProject = queryParams.get("project");
+  const singleId = single?.id, legacy = !!single?.legacy;
+  const initial = singleId ?? queryParams.get("thread"),
+    initialProject = single ? null : queryParams.get("project");
+  const [unavailable, setUnavailable] = useState("");
   const live = useRef(true);
   useEffect(() => {
     live.current = true;
@@ -99,11 +108,11 @@ export function Workbench() {
         : "project:" + (project || "")
       : thread || project || "";
   const draftKey = (thread: string | null, project: string | null) =>
-    prefix + "draft:" + storageScope(thread, project);
+    single ? prefix + "draft" : prefix + "draft:" + storageScope(thread, project);
   const receiptKey = (thread: string | null, project: string | null) =>
     prefix + "unconfirmed-action:" + storageScope(thread, project);
   const fileKey = (thread: string | null, project: string | null) =>
-    prefix + "attachments:" + storageScope(thread, project);
+    single ? prefix + "files" : prefix + "attachments:" + storageScope(thread, project);
   function storedFiles(
     thread: string | null,
     project: string | null,
@@ -116,7 +125,9 @@ export function Workbench() {
       return [];
     }
   }
-  const activeLocation = () => live.current && workspaceIsActive(device, "codex", grantId);
+  const activeLocation = () => live.current && (single ?
+    new URLSearchParams(location.search).get(legacy ? "thread" : "shared") === single.id :
+    workspaceIsActive(device, "codex", grantId));
   const [health, setHealth] = useState(blank),
     [threads, setThreads] = useState<Thread[]>([]),
     [projects, setProjects] = useState<Project[]>([]);
@@ -165,6 +176,17 @@ export function Workbench() {
   const [, setModeRevision] = useState(0);
   const modeKey = prefix + "mode:" + storageScope(id, project);
   const selectedDetail = detail?.thread.id === id ? detail : null;
+  const access = (selectedDetail as SharedDetail | null)?.access;
+  const writable = !single || !!access?.canOperate;
+  const canChooseModel = !single || (!!access?.standard && writable);
+  useEffect(() => {
+    if (!singleId || !canChooseModel) return;
+    const life = new AbortController();
+    api("models", undefined, undefined, life.signal).then(data => {
+      if (!life.signal.aborted) setCatalog(data);
+    }).catch(() => {});
+    return () => life.abort();
+  }, [api,singleId,canChooseModel]);
   const submittedKey = receiptKey(id, project) + ":composer";
   const { withPreview, uploadingImage } = useDraftUpload(fileKey(id, project));
   const submitted = useMemo(() => {
@@ -179,7 +201,7 @@ export function Workbench() {
   const preview = inHistory ? null : outgoing;
   const visibleFiles = submitted ? files.filter(f => !submitted.files.includes(f.id)) : files;
   const [editedRequest, setEditedRequest] = useState("");
-  const showDraft = !submitted || draft !== submitted.text || editedRequest === submitted.request;
+  const showDraft = !submitted || !!submitted.feedbackKey || draft !== submitted.text || editedRequest === submitted.request;
   useEffect(() => {
     if (!confirmed) return;
     if (outgoing === confirmed && inHistory) {
@@ -189,15 +211,29 @@ export function Workbench() {
     const timer = setTimeout(() => setConfirmed(null), 30000);
     return () => clearTimeout(timer);
   }, [confirmed, outgoing, inHistory]);
-  const mode = sessionStorage.getItem(modeKey) || selectedDetail?.mode || "default";
-  const canPlan = health.tools.includes("web_plan_mode");
+  const chosenMode = sessionStorage.getItem(modeKey);
+  // A goal started on another surface supersedes a local "set goal" draft.
+  const goalStarted = chosenMode === "goal" && !!selectedDetail?.goal;
+  const mode = (!goalStarted && chosenMode) || selectedDetail?.mode || "default";
+  useEffect(() => {
+    if (goalStarted && sessionStorage.getItem(modeKey) === "goal") sessionStorage.removeItem(modeKey);
+  }, [goalStarted, modeKey]);
+  const canPlan = writable && health.tools.includes("web_plan_mode");
+  const canGoal = writable && health.tools.includes("web_goal_mode") && !selectedDetail?.goal;
+  const settingGoal = mode === "goal";
+  const goalUnavailable = settingGoal && (!canGoal || (!!id && (!selectedDetail || !!selectedDetail.goalError)));
   const newest = selectedDetail?.turns[0];
+  const [closedPlan, setClosedPlan] = useState<string>();
   function chooseMode(value: string) {
     sessionStorage.setItem(modeKey, value);
     setModeRevision(n => n + 1);
   }
   function acceptMode() {
     const submitted = sessionStorage.getItem(receiptKey(id, project) + ":mode");
+    if (submitted === "execute") {
+      const turn = sessionStorage.getItem(receiptKey(id, project));
+      if (turn) sessionStorage.removeItem(modeKey + ":feedback:" + turn);
+    }
     if (submitted && (submitted === "execute" || sessionStorage.getItem(modeKey) === submitted)) {
       sessionStorage.removeItem(modeKey);
       setModeRevision(n => n + 1);
@@ -252,16 +288,29 @@ export function Workbench() {
   }, [acknowledgeVisible]);
   const thread = threads.find((t) => t.id === id) || detail?.thread,
     active = threads.filter((t) => !t.archived);
-  const hasQuestions = !!selectedDetail?.questions?.length;
-  const attention = hasQuestions ? "input" : codexAttention(selectedDetail?.thread ?? thread);
+  const inputRequest = selectedDetail?.questions?.find(request => request.questions.length);
+  const attention = inputRequest ? "input" : codexAttention(selectedDetail?.thread ?? thread);
   const approvalEndpoint = id && !grantId && health.online && health.tools.includes(codexApprovalCapability) ?
     (device ? "devices/" + encodeURIComponent(device) + "/codex-approvals/" : "approvals/") + encodeURIComponent(id) : undefined;
   const threadRunning = running(thread);
+  const reportActivity = single?.onActivity;
+  useEffect(() => {
+    if (singleId) reportActivity?.({id:singleId, running:threadRunning, attention});
+  }, [singleId, reportActivity, threadRunning, attention]);
+  const planTurn = canPlan && selectedDetail?.goal?.status !== "active" && newest?.status === "completed" && !thread?.archived &&
+    !thread?.historyOnly && !attention && newest.items.some(i => i.proposedPlan) ? newest.id : null;
+  const planKey = modeKey + ":feedback:" + planTurn;
+  const reviewed = !!planTurn && closedPlan === planKey;
+  function closePlan() {
+    setClosedPlan(planKey);
+    requestAnimationFrame(() => input.current?.focus());
+  }
   const canSendWhileRunning = health.tools.includes("web_send_while_running");
   const { waiting: waitingForTurn, placeholder } = composerTurn(threadRunning, canSendWhileRunning);
   const group = projects.find(
     (p) => p.projectId === (thread?.projectId || project),
   );
+  const projectLabel = single?.ownerName || group?.label || tr("无项目");
   const settings = detail?.thread.id === id ? detail.thread : thread;
   const model = modelChoice.model || settings?.model;
   const modelName = modelLabel(
@@ -294,6 +343,7 @@ export function Workbench() {
     }
   }, [device, trackConnection]);
   const refresh = useCallback((): Promise<void> => {
+    if (singleId) return Promise.resolve();
     if (indexRequest.current) {
       refreshAgain.current = true;
       return indexRequest.current;
@@ -321,12 +371,12 @@ export function Workbench() {
     });
     indexRequest.current = request;
     return request;
-  }, [api, refreshInBackground]);
+  }, [api, refreshInBackground, singleId]);
   const readDetail = useCallback(async (current: string, token: number) => {
     const through = receipt(current);
     const latest = latestTurn.current;
     const query = "?view=recent" + (latest?.thread === current ? "&latest=" + encodeURIComponent(latest.turn) : "");
-    const result = await api<Detail>("threads/" + current + query, undefined, undefined,
+    const result = await api<SharedDetail>("threads/" + current + query, undefined, undefined,
       AbortSignal.any([reads.current.signal, AbortSignal.timeout(15000)]));
     if (!live.current || idRef.current !== current || token !== pageToken.current) return;
     const latestResult = result.turns[0];
@@ -334,7 +384,13 @@ export function Workbench() {
       thread: current, through, turn: latestResult.id, readState: result.thread.readState,
       finished: ["completed", "failed", "interrupted"].includes(latestResult.status),
     };
-    latestTurn.current = latestResult ? { thread: current, turn: latestResult.id } : null;
+    const cursor = singleId ? result.latest : latestResult?.id;
+    latestTurn.current = cursor ? { thread: current, turn: cursor } : null;
+    if (singleId) {
+      setUnavailable("");
+      setHealth(h => ({ ...h, online:true, tools:result.tools ?? [] }));
+      if (!result.access?.canOperate) { setModal(""); setModelChoice({}); }
+    }
     setDetail((old) => {
       const d = result.goalError && old?.thread.id === current && old.goal
         ? { ...result, goal: old.goal } : result;
@@ -363,7 +419,7 @@ export function Workbench() {
         nextCursor: d.incremental || older.length ? old.nextCursor : d.nextCursor,
       };
     });
-  }, [receipt]);
+  }, [receipt,api,singleId]);
   const load = useCallback((current: string) => {
     if (detailRequest.current?.id === current) return detailRequest.current.promise;
     const token = ++pageToken.current;
@@ -373,6 +429,12 @@ export function Workbench() {
           snapshots.current.delete(current);
           latestTurn.current = null;
           setDetail(null);
+          if (singleId) { setUnavailable(tr("共享已取消或不存在。")); setModal(""); setConfirmed(null); }
+        }
+        if (singleId && e.status === 409) latestTurn.current = null;
+        if (singleId && isConnectionError(e)) {
+          setHealth(h => ({...h, online:false}));
+          setUnavailable(tr("连接中断，正在重连"));
         }
         throw e;
       }
@@ -381,7 +443,7 @@ export function Workbench() {
     });
     detailRequest.current = { id: current, promise };
     return promise;
-  }, [readDetail]);
+  }, [readDetail,singleId]);
   useEffect(() => {
     const stop = whileVisible(() => {
       // Only cancel reads. A POST may already have reached the desktop.
@@ -423,13 +485,14 @@ export function Workbench() {
           clearTimeout(warning);
           warning = undefined;
           delay = 750;
-          setHealth(state);
+          if (singleId) setHealth(h => ({...h,online:state.online}));
+          else setHealth(state);
           trackConnection("stream", false);
           void refreshInBackground("index", refresh());
           if (idRef.current && state.online) void refreshInBackground("thread", load(idRef.current));
         };
       };
-      connect();
+      if (!legacy) connect();
       refreshVisibleThread();
       const timer = setInterval(refreshVisibleThread, 4000);
       return () => {
@@ -454,7 +517,7 @@ export function Workbench() {
       connectionProblems.current.clear();
       onConnectionChange?.(false);
     };
-  }, [base, device, refresh, load, onConnectionChange, refreshInBackground, trackConnection]);
+  }, [base, device, refresh, load, onConnectionChange, refreshInBackground, trackConnection, singleId, legacy]);
   useEffect(() => {
     if (!feedback) return;
     const t = setTimeout(() => setFeedback(""), 9000);
@@ -487,7 +550,7 @@ export function Workbench() {
     };
   }, []);
   const open = (key: string | null, p: string | null = null, record = true) => {
-    if (!activeLocation()) return;
+    if (single || !activeLocation()) return;
     if (idRef.current !== key) {
       trackConnection("thread", false);
       trackConnection("receipt", false);
@@ -561,8 +624,13 @@ export function Workbench() {
     const snapshot = sessionStorage.getItem(submittedKey);
     if (!snapshot || !sameConversation()) return;
     const sent = JSON.parse(snapshot) as Submission;
-    if (sent.request && (threadId || id)) {
+    if (sent.request && (threadId || id) && sessionStorage.getItem(receiptKey(id, project) + ":mode") !== "goal") {
       setConfirmed({ ...sent, scope: receiptKey(threadId || id, null) + ":composer" });
+    }
+    if (sent.feedbackKey) {
+      if (sessionStorage.getItem(sent.feedbackKey)?.trim() === sent.text) sessionStorage.removeItem(sent.feedbackKey);
+      setClosedPlan(sent.feedbackKey);
+      return;
     }
     if (sessionStorage.getItem(draftKey(id, project)) === sent.text &&
       !sessionStorage.getItem(submittedKey + ":edited")) edit("");
@@ -633,7 +701,7 @@ export function Workbench() {
     }
   }
   useEffect(() => {
-    if ((!device && !submitted) || !health.online || !pending || busy) return;
+    if (!writable || (!device && !submitted) || !health.online || !pending || busy) return;
     return whileVisible(() => {
       let stopped = false;
       async function poll() {
@@ -644,7 +712,7 @@ export function Workbench() {
       let timer = setTimeout(poll, 250);
       return () => { stopped = true; clearTimeout(timer); };
     });
-  }, [pending, busy, health.online, id, project]);
+  }, [pending, busy, health.online, id, project, writable]);
   const show = (m: string) => {
     setMenu(false);
     setDrawer(false);
@@ -659,8 +727,8 @@ export function Workbench() {
           : "",
     );
   };
-  async function act(action: string, extra: Record<string, unknown> = {}) {
-    if (busy) return;
+  async function act(action: string, extra: Record<string, unknown> = {}, feedbackKey?: string) {
+    if (busy || !writable) return;
     if (pending) {
       await reconcile();
       return;
@@ -676,10 +744,12 @@ export function Workbench() {
     if (sending) {
       stick.current = true;
       setConfirmed(null);
+      const text = String(extra.prompt);
+      const attachments = feedbackKey ? [] : files;
       sessionStorage.setItem(
         submittedKey,
-        JSON.stringify({ request: reqId, scope: submittedKey, text: draft, files: files.map(f => f.id),
-          names: files.map(f => f.name), previous: matchingItems(selectedDetail, draft) } satisfies Submission),
+        JSON.stringify({ request: reqId, scope: submittedKey, text, feedbackKey, files: attachments.map(f => f.id),
+          names: attachments.map(f => f.name), previous: matchingItems(selectedDetail, text) } satisfies Submission),
       );
     }
     remember(reqId);
@@ -718,7 +788,7 @@ export function Workbench() {
     }
   }
   async function attach(list: FileList | File[] | null) {
-    if (!list?.length) return;
+    if (!writable || !list?.length) return;
     if (!health.online) return setFeedback(tr("智能体离线，暂时无法上传附件"));
     if (uploading) return setFeedback(tr("正在上传附件，请稍后再试"));
     setUploading(true);
@@ -737,13 +807,15 @@ export function Workbench() {
       setUploading(false);
     }
   }
-  const canSend = health.online && !busy && !pending && !uploading && !waitingForTurn &&
+  const canSend = writable && health.online && !busy && !pending && !uploading && !waitingForTurn &&
+    !goalUnavailable && !(settingGoal && threadRunning) &&
     !thread?.historyOnly && !thread?.archived && !!draft.trim();
   const send = () => {
     if (canSend)
       void act(id ? "send" : "create", {
         prompt: draft,
-        ...(!threadRunning && canPlan && (mode === "plan" || selectedDetail?.mode === "plan" || sessionStorage.getItem(modeKey)) ? { mode } : {}),
+        ...(!threadRunning && (settingGoal || (canPlan && (mode === "plan" || selectedDetail?.mode === "plan" ||
+          sessionStorage.getItem(modeKey)))) ? { mode } : {}),
         attachments: files.map((f) => f.id),
         ...(!threadRunning ? modelChoice : {}),
         ...(!id ? { projectId: project } : {}),
@@ -782,9 +854,10 @@ export function Workbench() {
     </ChatNav>
   );
   function folder(key: string, label: string, rows: Thread[]) {
+    const previewCount = 8;
     const visible = expanded.has(key)
       ? rows
-      : rows.filter((t, i) => i < 4 || t.id === id);
+      : rows.filter((t, i) => i < previewCount || t.id === id);
     return (
       <div key={key} className="folder">
         <FolderHead expanded={!collapsed.has(key)} label={label} toggle={() => setCollapsed(old => {
@@ -803,7 +876,7 @@ export function Workbench() {
         {!collapsed.has(key) && (
           <>
             {visible.map(nav)}
-            {rows.length > 4 && (
+            {rows.length > previewCount && (
               <button
                 className="moreNav"
                 onClick={() =>
@@ -828,7 +901,7 @@ export function Workbench() {
   return (
     <div
       className={
-        "shell " + (drawer ? "drawerOpen " : "") + (slim ? "slim" : "")
+        single ? "codexSharedConversation" : "shell " + (drawer ? "drawerOpen " : "") + (slim ? "slim" : "")
       }
     >
       {drawer && (
@@ -838,7 +911,7 @@ export function Workbench() {
           onClick={() => setDrawer(false)}
         />
       )}
-      <aside className="sidebar">
+      {!single && <aside className="sidebar">
         <SidebarBrand search={() => show("search")} collapse={() => { setSlim(true); setDrawer(false); }} />
         <div className="primaryNav">
           <button onClick={() => open(null)}>
@@ -900,18 +973,19 @@ export function Workbench() {
           </span>
           {health.tools.includes("get_usage_limits") && <UsagePanel online={health.online} />}
         </div>
-      </aside>
-      <main inert={drawer}>
+      </aside>}
+      <main inert={single?.drawer ?? drawer}>
         <div className="topbar">
-          <WorkspaceNav slim={slim} expand={() => setSlim(false)} home={() => open(null)}
-            menu={() => { setDrawer(true); setSlim(false); }} />
+          {single?.navigation ?? <WorkspaceNav slim={slim} expand={() => setSlim(false)} home={() => open(null)}
+            menu={() => { setDrawer(true); setSlim(false); }} />}
           <h1 className="chatTitle">
             {id ? thread?.title || tr("会话") : group?.label || title}
           </h1>
           <div className="topActions">
-            {selectedDetail && !thread?.archived && (selectedDetail.goal || health.tools.includes("web_thread_goal")) &&
-              <SessionGoal key={id} detail={selectedDetail} readOnly={!health.tools.includes("web_thread_goal")}
+            {selectedDetail && !thread?.archived && !selectedDetail.goal && health.tools.includes("web_thread_goal") && !health.tools.includes("web_goal_mode") &&
+              <SessionGoal key={id} detail={selectedDetail} readOnly={false}
                 disabled={!health.online || busy || !!pending} act={act}/>}
+            {single ? (access && <span>{tr(shareRoleLabel[access.role])}</span>) : <>
             <button
               className="icon"
               title={tr("任务通知")}
@@ -934,8 +1008,9 @@ export function Workbench() {
                 <Share2 size={17} />
               </button>
             )}
+            </>}
           </div>
-          {menu && thread && !thread.historyOnly && (
+          {!single && menu && thread && !thread.historyOnly && (
             <>
               <button
                 className="menuOutside"
@@ -974,21 +1049,24 @@ export function Workbench() {
             </>
           )}
         </div>
+        {single && unavailable && <div role="status" className="offline">{unavailable}</div>}
         {!device && !health.online && (
           <div className="offline">
             {tr(health.error)}
             {health.lastSync ? tr(" · 上次同步 ") + when(health.lastSync) : ""}
           </div>
         )}
-        {id && newest && !!selectedDetail?.desktopQuestions?.length &&
+        {writable && id && inputRequest ? <PlanQuestions key={inputRequest.token} request={inputRequest}
+          act={act} disabled={!health.online || busy || !!pending} /> :
+          writable && id && newest && !!selectedDetail?.desktopQuestions?.length &&
           <DesktopQuestions key={JSON.stringify([id, newest.id, questionKey(selectedDetail.desktopQuestions)])}
             thread={id} turn={newest.id} questions={selectedDetail.desktopQuestions}
             finished={newest.status !== "inProgress"}
             disabled={!health.online || busy || !!pending || !!thread?.archived || !!thread?.historyOnly}
             refresh={() => void refreshInBackground("thread",load(id))} />}
         <CodexApprovals key={id} endpoint={approvalEndpoint} fallback={id && health.online && attention &&
-          !(attention === "input" && selectedDetail?.desktopQuestions?.length) &&
-          <CodexAttentionNotice threadTitle={thread?.title} kind={attention} canAnswer={hasQuestions} shared={!!grantId} managedApproval={!!approvalEndpoint} />} />
+          !(attention === "input" && (inputRequest || selectedDetail?.desktopQuestions?.length)) &&
+          <CodexAttentionNotice threadTitle={thread?.title} kind={attention} shared={!!grantId} managedApproval={!!approvalEndpoint} />} />
         {thread?.historyOnly && (
           <div className="pastThread">
             <div>
@@ -1001,7 +1079,7 @@ export function Workbench() {
               onClick={() => void act("forkHistory")}>{tr("在新会话中继续")}</button>}
           </div>
         )}
-        {pending && !busy && (
+        {writable && pending && !busy && (
           <div className="pending">
             {tr("上次提交结果待确认")} <button onClick={() => void reconcile()}>{tr("重新核对")}</button>
             <button
@@ -1046,20 +1124,13 @@ export function Workbench() {
                     )}
                     <ConversationTurn turn={t} threadId={detail.thread.id}
                       watchFirstReply={newest?.id === t.id && health.online && !attention} />
-                    {canPlan && newest?.id === t.id && t.status === "completed" && t.items.some(i => i.proposedPlan) && !thread?.archived &&
-                      <div className="modeActions planActions">
-                        <button disabled={!health.online || busy || !!pending || running(thread)} onClick={() => { chooseMode("plan"); input.current?.focus(); }}>{tr("继续讨论")}</button>
-                        <button className="primary" disabled={!health.online || busy || !!pending || running(thread)}
-                          onClick={() => void act("executePlan", { planTurn: t.id })}>{tr("按计划执行")}</button>
-                      </div>}
                   </Fragment>
                 ))
-              ) : !preview && (
+              ) : !(preview && writable) && !unavailable && (
                 <p className="muted">{detail?.historyUnavailable ? tr("此会话仍在本机索引中。历史文件恢复后即可打开。")
                   : detail ? tr("当前会话还没有消息") : tr("正在读取会话…")}</p>
               )}
-              {selectedDetail?.questions?.map(q => <PlanQuestions key={q.token} request={q} act={act} disabled={!health.online || busy || !!pending}/>)}
-              {preview && <OutgoingMessage preview={preview} pending={!!submitted} busy={busy} />}
+              {writable && preview && <OutgoingMessage preview={preview} pending={!!submitted} busy={busy} />}
             </article>
           ) : scope === "archive" ? (
             <ArchiveList renderRow={listRow} />
@@ -1119,18 +1190,31 @@ export function Workbench() {
             </article>
           )}
         </ConversationViewport>
-        {scope !== "archive" && !thread?.historyOnly && (
+        {single && access?.role === "operate" && !writable && !detail?.historyUnavailable &&
+          <p className="sharedComposerUnavailable" role="status">{tr("Codex 暂时无法接收协作消息。已输入的草稿会保留。")}</p>}
+        {writable && scope !== "archive" && !thread?.historyOnly && (
           <footer>
-            <div className="composer">
+            {selectedDetail?.goal && !thread?.archived &&
+              <SessionGoal key={id} detail={selectedDetail} readOnly={!health.tools.includes("web_thread_goal")}
+                disabled={!health.online || busy || !!pending} act={act} />}
+            {planTurn && !reviewed && <PlanDecision key={planKey} feedbackKey={planKey}
+              disabled={!health.online || busy || !!pending || threadRunning}
+              implement={() => void act("executePlan", { planTurn })}
+              revise={prompt => void act("send", { prompt, mode: "plan", ...modelChoice }, planKey)}
+              dismiss={closePlan} />}
+            {reviewed && <button className="planReopen" onClick={() => setClosedPlan(undefined)}>
+              {tr("实施此计划？")}<ChevronRight size={15} aria-hidden="true" />
+            </button>}
+            <div className="composer" hidden={!!planTurn && !reviewed}>
               <DraftAttachments files={visibleFiles} uploadingImage={uploadingImage}
                 remove={fileId => saveFiles(files.filter(f => f.id !== fileId))} />
               <ComposerInput send={send}
-                aria-label={tr("消息")}
+                aria-label={single ? tr("协作消息") : tr("消息")}
                 aria-describedby={waitingForTurn ? "composer-running" : undefined}
                 placeholder={
                   thread?.archived
                     ? tr("恢复会话后可以继续聊天")
-                    : placeholder
+                    : settingGoal ? tr("输入目标，发送后开始执行…") : placeholder
                 }
                 ref={input}
                 value={showDraft ? draft : ""}
@@ -1144,28 +1228,30 @@ export function Workbench() {
                   edit(e.target.value);
                 }}
               />
+              {goalUnavailable && <p className="composerRunning" role="status">
+                {tr("暂时无法设置新目标，请检查当前目标或切换会话模式。")}
+              </p>}
               {waitingForTurn && (
                 <p id="composer-running" className="composerRunning" role="status">
                   {tr("更新接入端后可在任务处理中发送消息")}
                 </p>
               )}
-              <ComposerBar attach={attach} uploading={uploading} disableUpload={!health.online}
+              <ComposerBar key={modeKey} attach={attach} uploading={uploading} disableUpload={!health.online}
+                modes={{ value: mode, plan: canPlan, goal: canGoal,
+                  disabled: busy || !!pending || threadRunning || !health.online || !!thread?.archived,
+                  select: value => { chooseMode(value); input.current?.focus(); } }}
                 busy={busy} waiting={waitingForTurn} canSend={canSend} send={send}>
-                {canPlan && <select className="modeSelect" aria-label={tr("会话模式")} value={mode}
-                  disabled={busy || !!pending || threadRunning || !health.online || !!thread?.archived}
-                  onChange={e => chooseMode(e.target.value)}>
-                  <option value="default">{tr("普通")}</option><option value="plan">{tr("计划")}</option>
-                </select>}
                 <button
                   className="projectSelect"
+                  aria-label={projectLabel} title={projectLabel}
                   disabled={!!id}
                   onClick={() => show("projects")}
                 >
                   <Folder size={14} />
-                  <span>{group?.label || tr("无项目")}</span>
+                  <span>{projectLabel}</span>
                   {!id && <ChevronDown size={13} />}
                 </button>
-                <button
+                {canChooseModel && <button
                   className="modelName"
                   aria-label={tr("选择模型与推理强度")}
                   title={modelName + (level ? " · " + level : "")}
@@ -1176,7 +1262,7 @@ export function Workbench() {
                   <span>{modelName}</span>
                   {level && <small>{level}</small>}
                   <ChevronDown size={12} />
-                </button>
+                </button>}
               </ComposerBar>
             </div>
           </footer>

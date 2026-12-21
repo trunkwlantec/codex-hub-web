@@ -1,4 +1,4 @@
-# Codex Hub Client 0.8.4 · Windows
+# Codex Hub Client 0.8.14 · Windows
 
 **Codex Hub Client currently runs on Windows only.** On macOS, limitations in the Codex Desktop interface can prevent you from sending messages when switching between the web and desktop in the same chat. We’ve paused Mac client support. You can still use a browser on a Mac or phone to access a connected Windows machine.
 
@@ -10,7 +10,7 @@ The client and portal default to Chinese. Select **English** in the client’s u
 2. Run Codex Hub Client.exe. Choose Pair & connect. Check the destination. For the generic build enter your server's HTTPS or trusted LAN HTTP origin and the code. A download from the portal already has its origin.
 3. Minimize to stay online. Closing the window disconnects this host. Reopen the app and choose Connect to reconnect. Select Rebind only to change the binding.
 
-**Optional web approval (HTTPS only).** Desktop approval is the default. Select **Approval · Off** to enable it, then review the **Codex Hub · Web approval** hook in Codex Settings → Hooks before trusting it. Commands, paths and edits pass through your server. Only the pairing account can approve. Select **Approval · On** to disable it. After 90 seconds or a disconnect, check the desktop.
+**HTTPS pairing.** Use the Microsoft Store version of Codex. Save your work and quit Desktop when prompted. The client starts a shared App Server and reopens Desktop. Only the pairing account can review approvals in the browser. If upgrading, review the prompt to remove the old hook. For trusted LAN HTTP, open Desktop manually and approve there. Update the generic package manually.
 
 Only pair with a server you trust. Its operators can relay messages and access files under your Windows account's permissions. Never send device.json, logs or a pairing code to support. This build is unsigned. Verify the release SHA-256 before running it.
 
@@ -27,7 +27,7 @@ Only pair with a server you trust. Its operators can relay messages and access f
 3. 最小化可保持连接，关闭窗口即断开。下次启动选择「开始连接」，换站才需要「重新绑定」。升级时退出旧进程，用同一 Windows 账号运行新版。
 4. 开源版沿用原有的数据目录 %LOCALAPPDATA%\AIHubWebOSS，升级时请保留该目录。请勿公开其中的凭据、日志和附件。解绑请在网页端操作。
 
-**网页审批（仅 HTTPS，可选）** 默认在桌面审批。点击「网页审批 · 关」开启后，请在 Codex 设置 → Hooks 中审查并按需信任「Codex Hub · Web approval」。命令、路径及变更内容经服务端转发，仅绑定账号可审批。点击「网页审批 · 开」可关闭。断线或 90 秒未处理时请回到桌面查看。
+**HTTPS 接入** 使用 Microsoft Store 版 Codex。按提示保存工作并退出桌面版，接入端会启动共用的 App Server 并重新打开桌面版。使用绑定账号在网页审批。升级时可按提示移除旧版审批钩子。可信局域网 HTTP 请手动启动桌面版并在桌面审批。通用包请手动更新。
 
 仅连接可信服务器。共享某个 Codex 后，接收者可以发送指令，可能修改这台主机上的文件。异步提问通过普通会话消息回复，部分原生确认仍需要桌面操作。
 

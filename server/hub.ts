@@ -26,7 +26,7 @@ import type { Detail, Item, PlanUsage, RecordedEdit, Turn } from "../src/api.ts"
 import { normalizeUsage } from "./usage.ts";
 
 type Row = Record<string, any>;
-type HistoryPage = Pick<Detail, "goal" | "goalError" | "desktopQuestions"> & { thread: Row; turns: Turn[]; nextCursor: string | null; incremental?: boolean; historyUnavailable?: boolean };
+type HistoryPage = Pick<Detail, "goal" | "goalError" | "desktopQuestions" | "questions"> & { thread: Row; turns: Turn[]; nextCursor: string | null; incremental?: boolean; historyUnavailable?: boolean };
 type ItemPage = { items: Row[]; nextItemCursor?: string };
 const local = { hostId: "local", source: "codex" };
 const clean = (s: unknown, max: number) =>
@@ -38,6 +38,7 @@ export function projectFor(t: Row, projects: Row[]) {
   if (!t.cwd) return null;
   return (
     projects
+      .flatMap(p => Array.isArray(p.roots) ? p.roots.map((root: string) => ({ projectId: p.projectId, path: root })) : [p])
       .filter((p) => {
         if (!p.path) return false;
         const paths = t.cwd.startsWith("/") ? path.posix : path.win32;
@@ -143,6 +144,12 @@ export class Hub extends EventEmitter {
     this.broadcast();
   }
   questionCounts = new Map<string, number>();
+  // Desktop's async questions live in the rollout even when Desktop and Hub
+  // share an App Server. Native RPC prompts take priority over that fallback.
+  private get readsDesktopQuestions() {
+    return this.desktop instanceof Desktop ||
+      (this.desktop instanceof AppServerCodex && this.desktop.sharesDesktop);
+  }
   desktop: Pick<Desktop, "caller" | "tools" | "modelFields" | "ready" | "call">;
   private desktopHistory?: DesktopHistory;
   constructor(desktop: Hub["desktop"] = new Desktop(), desktopHistory?: DesktopHistory) {
@@ -218,7 +225,7 @@ export class Hub extends EventEmitter {
         ...(this.desktop.tools.has("send_message_to_thread") ? ["web_send_while_running"] : []),
         ...(this.desktop instanceof AppServerCodex
         ? [codexApprovalCapability, ...(this.desktop.supportsCollaborationWrites ? [scopedWritesCapability] : []),
-          ...(this.desktop.modes.plan ? ["web_plan_mode"] : []), ...(this.desktop.modes.goals ? ["web_thread_goal"] : [])]
+          ...(this.desktop.modes.plan ? ["web_plan_mode"] : []), ...(this.desktop.modes.goals ? ["web_thread_goal", "web_goal_mode"] : [])]
         : [])],
     };
   }
@@ -314,6 +321,9 @@ export class Hub extends EventEmitter {
     } while (cursor);
     this.archivedThreads.delete(id);
   }
+  get updatingSafe() {
+    return !this.job && !this.usageJob && !this.archiveJob && !this.locks.size;
+  }
   sync(force = false): Promise<void> {
     if (this.job)
       return force ? this.job.then(() => this.sync(true)) : this.job;
@@ -325,7 +335,10 @@ export class Hub extends EventEmitter {
   private async refresh(force: boolean) {
     try {
       const now = Date.now();
-      const [catalog, recent] = await Promise.all([
+      // Resolve the project catalog before mapping older threads without projectId.
+      const [catalog, recent] = this.desktop instanceof AppServerCodex
+        ? [await this.desktop.call("list_projects"), await this.desktop.call("list_threads", { limit: 50 })]
+        : await Promise.all([
         this.desktop.call("list_projects"),
         this.desktop.call("list_threads", { limit: 50 }),
       ]);
@@ -413,11 +426,14 @@ export class Hub extends EventEmitter {
             });
           if (!d) continue;
           const inProgress = d.turns?.[0]?.status === "inProgress" ? d.turns[0] : undefined;
-          const live = inProgress && (watch || this.desktop instanceof Desktop)
+          const live = inProgress && (watch || this.readsDesktopQuestions)
             ? await liveTurn(t.id, inProgress.id) : undefined;
           const native = d.thread?.status !== undefined || d.thread?.activeFlags !== undefined ? codexAttention(d.thread) : codexAttention(t);
-          const attention = this.desktopApprovals?.approvals(t.id).length ? "approval" : native ?? (this.desktop instanceof Desktop && live?.questions.length ? "input" : null);
-          if (live?.questions.length) this.questionCounts.set(t.id, live.questions.length);
+          const rpc = this.desktop instanceof AppServerCodex ? this.desktop.pendingInputs(t.id) : [];
+          const count = rpc.reduce((sum, q) => sum + q.questions.length, 0) ||
+            (this.readsDesktopQuestions ? live?.questions.length ?? 0 : 0);
+          const attention = this.desktopApprovals?.approvals(t.id).length ? "approval" : native ?? (count ? "input" : null);
+          if (count && attention === "input") this.questionCounts.set(t.id, count);
           else this.questionCounts.delete(t.id);
           if (t.attention !== attention) {
             t.attention = attention;
@@ -621,9 +637,12 @@ export class Hub extends EventEmitter {
       };
     const head = !cursor && !historical && !thread.archived ? response.turns?.[0] : undefined;
     const running = head?.status === "inProgress";
-    const finished = this.desktop instanceof Desktop && head?.status === "completed";
+    const finished = this.readsDesktopQuestions && head?.status === "completed";
     const live = running || finished ? await liveTurn(id, head.id, finished) : undefined;
-    const desktopQuestions = this.desktop instanceof Desktop && live?.questions.length ? live.questions : undefined;
+    // read_thread can subscribe to an active thread and replay its RPC while
+    // controls() is already in flight. Take the final snapshot after the read.
+    const questions = !cursor && this.desktop instanceof AppServerCodex ? this.desktop.pendingInputs(id) : undefined;
+    const desktopQuestions = !questions?.length && this.readsDesktopQuestions && live?.questions.length ? live.questions : undefined;
     const completeTurn = async (t: Row): Promise<Turn> => {
       const issue = t.status === "inProgress" ? t.issue : t.status === "failed" ? {
         kind: t.error ? turnErrorKind(t.error) : t.issue?.kind ?? "other", retrying: false,
@@ -718,12 +737,13 @@ export class Hub extends EventEmitter {
       ? codexAttention(response.thread) : codexAttention(thread);
     return {
       incremental: incremental || undefined,
+      questions,
       desktopQuestions,
       historyUnavailable: response.historyUnavailable,
       ...controls,
       thread: { ...thread, ...response.thread, projectId: thread.projectId, readState: thread.readState,
         attention: this.desktopApprovals?.approvals(id).length ? "approval" :
-          "questions" in controls && Array.isArray(controls.questions) && controls.questions.length ? "input" :
+          questions?.length ? "input" :
           nativeAttention ?? (running && desktopQuestions ? "input" : null) },
       turns: await Promise.all((response.turns || []).map(completeTurn)),
       nextCursor: response.page?.nextCursor || null,
@@ -749,6 +769,7 @@ export class Hub extends EventEmitter {
     const { id, threadId, projectId } = body;
     const execute = body.action === "executePlan";
     const action = execute ? "send" : body.action;
+    const startingGoal = !execute && (action === "send" || action === "create") && body.mode === "goal";
     const control = ["answer", "goalStart", "goalPause", "goalResume", "goalClear"].includes(action);
     if (!uuid(id)) throw problem("请求缺少唯一标识");
     const hash = createHash("sha256")
@@ -805,7 +826,14 @@ export class Hub extends EventEmitter {
               threadId: thread, message: "等待 Codex 确认", expect,
             }), id);
           } };
-        if (execute || body.mode !== undefined) {
+        if (startingGoal) {
+          if (collaboration || !(this.desktop instanceof AppServerCodex) || !this.desktop.modes.goals)
+            throw problem("当前接入端不支持会话目标", 409);
+          if (target && active(target)) throw problem("请等当前任务完成后再设置目标", 409);
+          if (args.prompt.length > 4000) throw problem("目标和附件信息合计不能超过 4000 字");
+          args.objective = args.prompt;
+          args.mode = "goal";
+        } else if (execute || body.mode !== undefined) {
           if (!(this.desktop instanceof AppServerCodex) || !this.desktop.modes.plan)
             throw problem("当前接入端不支持计划模式", 409);
           args.mode = execute ? "default" : body.mode;
@@ -881,7 +909,7 @@ export class Hub extends EventEmitter {
       throw problem("当前桌面版本缺少 " + tool, 501);
     this.locks.add(lock);
     const expect: Row = {
-      action,
+      action: startingGoal ? "goalStart" : action,
       projectId: projectId ?? (this.desktop instanceof AppServerCodex && action === "create" ? this.desktop.defaultProjectId : null),
       value: body.value,
       title: args.title,
@@ -910,6 +938,7 @@ export class Hub extends EventEmitter {
         const recent = before.turns?.[0];
         expect.previous = recent?.id;
         if (recent?.status === "inProgress" && !execute) {
+          if (startingGoal) throw problem("请等当前任务完成后再设置目标", 409);
           if (collaboration) throw problem("此会话有任务正在处理，请稍后发送", 409);
           expect.activeTurn = recent.id;
           expect.seenItems = (recent.items || []).map((item: Row) => item.id);
@@ -955,7 +984,15 @@ export class Hub extends EventEmitter {
         await this.sync(true);
         return confirmed;
       }
+      if (startingGoal && action === "create") {
+        args.onGoalThread = (key: string) => save("pending", { threadId: key, message: "等待桌面回读" });
+      }
       const reply = await this.desktop.call(tool, args);
+      if (startingGoal) {
+        const result = await save("confirmed", { threadId: reply.threadId, message: "已同步" });
+        this.broadcast();
+        return result;
+      }
       if (collaboration && reply?.turnId) {
         if (action === "create")
           db.prepare("INSERT OR IGNORE INTO collaboration_threads VALUES (?,?)").run(reply.threadId, scopeProject);
@@ -979,7 +1016,7 @@ export class Hub extends EventEmitter {
       const message = (e as Error).message;
       if (
         (collaboration && (e as any).statusCode === 409) ||
-        (control && [400, 409, 501].includes((e as any).statusCode)) ||
+        ((control || startingGoal) && [400, 409, 501].includes((e as any).statusCode)) ||
         (expect.activeTurn && (e as any).statusCode === 409) ||
         (forkHistory && (e as any).statusCode === 409) ||
         ((e as any).statusCode === 409 &&
@@ -988,7 +1025,7 @@ export class Hub extends EventEmitter {
           message,
         )
       ) {
-        if (expect.activeTurn || collaboration) db.prepare("UPDATE uploads SET used=NULL WHERE used=?").run(id);
+        if (expect.activeTurn || collaboration || startingGoal) db.prepare("UPDATE uploads SET used=NULL WHERE used=?").run(id);
         return save("rejected", { threadId, message });
       }
       const recorded = db.prepare("SELECT result FROM requests WHERE id=?").get(id);
@@ -1035,7 +1072,7 @@ export class Hub extends EventEmitter {
       case "goalPause":
       case "goalResume":
       case "goalClear": {
-        if (!(this.desktop instanceof AppServerCodex)) break;
+        if (!key || !(this.desktop instanceof AppServerCodex)) break;
         const state = await this.desktop.controls(key);
         if (!("goal" in state)) break;
         confirmed = expect.action === "goalClear" ? state.goal === null :

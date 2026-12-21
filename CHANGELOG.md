@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.8.14
+
+- Use the same conversation view for personal and shared chats. Interactive recipients can answer questions, choose models and work with plans and goals. Approval remains owner-only.
+- Share one local App Server between the HTTPS connector and Codex Desktop on Windows. Retain desktop mode for trusted LAN HTTP.
+- Add optional site-specific signed module updates. Generic downloads contain no site address or signing key.
+- Upgrade the portal and Windows client together. Existing bindings are retained. A previous web approval hook can be removed during migration.
 ## 0.8.4
 
 - Answer desktop questions in shared chats and shared Codex workspaces with send permission. Read-only recipients see the waiting status.

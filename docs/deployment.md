@@ -34,7 +34,7 @@ Use both -f arguments for subsequent operations. This configuration replaces Cad
 
 ## Existing TLS proxy
 
-Build the Dockerfile with docker build -t codex-hub:0.8.4 . or use a versioned image you have already published. Run one portal with a persistent writable volume at /data, set PORTAL_ORIGIN to the exact public HTTPS origin, and proxy all paths including upgrades to port 8080 on a private network. Preserve the public Host header. No path prefix is supported. The portal personalizes the Windows download with this origin. Its ZIP checksum therefore differs from a generic release ZIP. Verify a site-specific ZIP against a digest obtained independently from the operator.
+Build the Dockerfile with docker build -t codex-hub:0.8.14 . or use a versioned image you have already published. Run one portal with a persistent writable volume at /data, set PORTAL_ORIGIN to the exact public HTTPS origin, and proxy all paths including upgrades to port 8080 on a private network. Preserve the public Host header. No path prefix is supported. The portal personalizes the Windows download with this origin. Its ZIP checksum therefore differs from a generic release ZIP. Verify a site-specific ZIP against a digest obtained independently from the operator.
 
 ## Backup and recovery
 
@@ -55,3 +55,9 @@ Before an upgrade, keep the previous image and matching backup. Rebuild from the
 ## 中文要点
 
 默认部署由 Caddy 自动处理 HTTPS。使用隧道时请保留两个配置文件参数，源站使用容器内地址 `http://portal:8081`。更新时保持 Compose 项目名不变，先停写并备份完整数据卷，保留旧镜像。恢复时先在隔离环境使用空卷演练，确认授权、登录和接入正常。
+
+## Signed module updates
+
+The generic ZIP and default Docker image require manual upgrades. For a single HTTPS site, build on a trusted machine with Node.js 24 and the Windows or Mono build tools. Keep an Ed25519 private key in PEM format outside the repository and Docker build context. Set `PORTAL_ORIGIN` to the exact HTTPS origin and `CODEX_HUB_SIGNING_KEY` to the key file path for the build only. Run `npm ci` and `npm run client:pack`. Never give the running server the signing key.
+
+Mount the resulting `release` directory read-only at `/app/release` on the matching portal version. Distribute that site's ZIP to Windows users once. For subsequent versions build with the same key and origin and deploy both the ZIP and its adjacent `.zip.update` file. The client checks the signature, origin, host compatibility and version before applying a module update while idle. Changes to the host, native UI, dependencies or signing key require a new full client.

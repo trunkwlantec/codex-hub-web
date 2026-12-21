@@ -58,6 +58,7 @@ readline.createInterface({input:process.stdin}).on("line", line => {
   assert.deepEqual((await managed.call("fixture/decisions", {})).decisions, []);
   await assert.rejects(managed.decideApproval(other, approval.token, "accept"), { statusCode: 409 });
   await assert.rejects(managed.decideApproval(threadId, approval.token, "acceptForSession" as never), { statusCode: 400 });
+  await assert.rejects(managed.decideApproval(threadId, approval.token, "cancel"), { statusCode: 400 });
   await managed.decideApproval(threadId, approval.token, "accept");
   await assert.rejects(managed.decideApproval(threadId, approval.token, "accept"), { statusCode: 409 });
   assert.equal(managed.approvalsFor(threadId)[0].submitted, true);
@@ -73,6 +74,16 @@ readline.createInterface({input:process.stdin}).on("line", line => {
   await managed.decideApproval(threadId, file.token, "decline");
   assert.deepEqual((await managed.call("fixture/decisions", {})).decisions.at(-1), { id: "file-1", decision: "decline" });
   await managed.call("fixture/resolve", { id: "file-1" });
+
+  await managed.call("fixture/queue", { ...command, requestId: "cancel-only",
+    details: { availableDecisions: ["accept", { acceptWithExecpolicyAmendment: {} }, "cancel"] } });
+  const [cancelOnly] = managed.approvalsFor(threadId);
+  assert.equal(cancelOnly.canDeny, false);
+  assert.equal(cancelOnly.canCancel, true);
+  await assert.rejects(managed.decideApproval(threadId, cancelOnly.token, "decline"), { statusCode: 400 });
+  await managed.decideApproval(threadId, cancelOnly.token, "cancel");
+  assert.deepEqual((await managed.call("fixture/decisions", {})).decisions.at(-1), { id: "cancel-only", decision: "cancel" });
+  await managed.call("fixture/resolve", { id: "cancel-only" });
 
   await managed.call("fixture/queue", { ...command, requestId: "network-1",
     details: { networkApprovalContext: { host: "example.test", protocol: "https" } } });

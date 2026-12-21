@@ -1,5 +1,5 @@
-import { useRef, type ComponentProps, type ReactNode } from "react";
-import { ArrowUp, FileText, Folder, FolderOpen, LoaderCircle, Menu, PanelLeft, Plus, Search } from "lucide-react";
+import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
+import { Check, ListChecks, Paperclip, Target, X, ArrowUp, FileText, Folder, FolderOpen, LoaderCircle, Menu, PanelLeft, Plus, Search } from "lucide-react";
 import { CodexAttentionBadge } from "./CodexAttention";
 import type { CodexAttention } from "../shared/codex-attention";
 import type { Turn } from "./api";
@@ -62,7 +62,77 @@ export function ComposerInput({ send, ...props }: ComponentProps<"textarea"> & {
   }} />;
 }
 
-export function ComposerBar({ attach, uploading, disableUpload, busy, waiting, canSend, send, children, sendLabel }: {
+type ModeOptions = {
+  value: string; plan: boolean; goal: boolean; disabled: boolean;
+  select: (value: string) => void;
+};
+
+function ComposerMenu({ modes, pick, uploading, disableUpload }: {
+  modes?: ModeOptions; pick: () => void; uploading: boolean; disableUpload: boolean;
+}) {
+  const [open, setOpen] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const items = () => Array.from(root.current?.querySelectorAll<HTMLButtonElement>(".composeMenu button:enabled") ?? []);
+  useEffect(() => {
+    if (!open) return;
+    const outside = (e: Event) => { if (!root.current?.contains(e.target as Node)) setOpen(false); };
+    document.addEventListener("pointerdown", outside);
+    document.addEventListener("focusin", outside);
+    return () => {
+      document.removeEventListener("pointerdown", outside);
+      document.removeEventListener("focusin", outside);
+    };
+  }, [open]);
+  const options = [
+    { value: "plan", label: tr("计划模式"), close: tr("关闭计划模式"), icon: ListChecks, enabled: modes?.plan },
+    { value: "goal", label: tr("目标模式"), close: tr("关闭目标模式"), icon: Target, enabled: modes?.goal },
+  ];
+  const current = options.find(item => item.value === modes?.value);
+  return <>
+    <div className="composeAdd" ref={root} onKeyDown={event => {
+      if (event.key === "Escape" && open) {
+        event.stopPropagation();
+        setOpen(false);
+        trigger.current?.focus();
+      }
+      if (!["ArrowDown", "ArrowUp"].includes(event.key)) return;
+      event.preventDefault();
+      const step = event.key === "ArrowUp" ? -1 : 1;
+      setOpen(true);
+      requestAnimationFrame(() => {
+        const buttons = items();
+        const index = buttons.indexOf(document.activeElement as HTMLButtonElement);
+        buttons[index < 0 ? (step > 0 ? 0 : buttons.length - 1) : (index + step + buttons.length) % buttons.length]?.focus();
+      });
+    }}>
+      <button ref={trigger} type="button" className="icon" aria-label={tr("添加附件或选择模式")}
+        title={tr("添加附件或选择模式")} aria-expanded={open} onClick={() => setOpen(!open)}>
+        {uploading ? <LoaderCircle className="spin" /> : <Plus />}
+      </button>
+      {open && <div className="composeMenu" role="group" aria-label={tr("消息工具")}>
+        <button type="button" disabled={uploading || disableUpload}
+          title={tr("添加附件，也可在输入框粘贴图片或文件。最多 6 个，每个 20 MB")}
+          onClick={() => { setOpen(false); trigger.current?.focus(); pick(); }}>
+          <Paperclip size={17}/>{tr("附件")}
+        </button>
+        {modes && options.filter(item => item.enabled).map(({value, label, icon: Icon}) =>
+          <button key={value} type="button" aria-pressed={modes.value === value} disabled={modes.disabled}
+            onClick={() => { setOpen(false); modes.select(modes.value === value ? "default" : value); }}>
+            <Icon size={17}/>{label}{modes.value === value && <Check size={15}/>}
+          </button>)}
+      </div>}
+    </div>
+    {current && modes && <span className="composeMode">
+      <current.icon size={15}/>{current.label}
+      <button type="button" aria-label={current.close} title={current.close} disabled={modes.disabled}
+        onClick={() => modes.select("default")}><X size={14}/></button>
+    </span>}
+  </>;
+}
+
+export function ComposerBar({ attach, uploading, disableUpload, busy, waiting, canSend, send, children, sendLabel, modes }: {
+  modes?: ModeOptions;
   attach: (files: File[]) => void; uploading: boolean; disableUpload: boolean;
   busy: boolean; waiting: boolean; canSend: boolean; send: () => void; children?: ReactNode; sendLabel?: string;
 }) {
@@ -73,11 +143,7 @@ export function ComposerBar({ attach, uploading, disableUpload, busy, waiting, c
       event.target.value = "";
       attach(files);
     }} />
-    <button type="button" className="icon" aria-label={tr("添加附件")}
-      title={tr("添加附件，也可在输入框粘贴图片或文件。最多 6 个，每个 20 MB")}
-      disabled={uploading || disableUpload} onClick={() => picker.current?.click()}>
-      {uploading ? <LoaderCircle className="spin" /> : <Plus />}
-    </button>
+    <ComposerMenu modes={modes} pick={() => picker.current?.click()} uploading={uploading} disableUpload={disableUpload}/>
     <span className="vline" />
     {children}
     <button type="button" className="submit" aria-label={sendLabel || tr("发送消息")}

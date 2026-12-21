@@ -9,14 +9,12 @@ $form = [Console]::In.ReadToEnd() | ConvertFrom-Json
 if ($form -isnot [pscustomobject]) { throw '请双击 Codex Hub Client.exe 打开接入端。' }
 if ([version](& node -p process.versions.node) -lt [version]'24.0') { throw 'Install Node.js 24 or newer.' }
 $node = (Get-Command node.exe).Source
-$binary = $null
-if ($Tool -eq 'codex') {
-    $binary = Get-Command codex.exe -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty Source
-    if (!$binary) {
-        $pkg = Get-AppxPackage -Name OpenAI.Codex | Select-Object -First 1
-        if ($pkg) { $binary = Join-Path $pkg.InstallLocation 'app/resources/codex.exe' }
-    }
+$pkg = Get-AppxPackage -Name OpenAI.Codex | Select-Object -First 1
+if (!$pkg -or !(Test-Path -LiteralPath (Join-Path $pkg.InstallLocation 'app/ChatGPT.exe') -PathType Leaf)) {
+    throw '请安装 Microsoft Store 版 Codex 桌面应用。'
 }
+$binary = Join-Path $pkg.InstallLocation 'app/resources/codex.exe'
+if (!(Test-Path -LiteralPath $binary -PathType Leaf)) { throw '未找到桌面版自带的 Codex App Server，请更新 Codex。' }
 $launch = @{node=$node; binary=$binary}
 $envFileArgs = @()
 if (Test-Path -LiteralPath '.env' -PathType Leaf) { $envFileArgs += '--env-file=.env' }

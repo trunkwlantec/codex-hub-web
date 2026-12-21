@@ -1,6 +1,6 @@
 export const codexApprovalCapability = "web_codex_approvals";
 
-export type ApprovalDecision = "accept" | "decline";
+export type ApprovalDecision = "accept" | "decline" | "cancel";
 
 export type ApprovalFile = { path: string; kind?: string; moveTo?: string; diff?: string };
 
@@ -16,6 +16,7 @@ export type CodexApproval = {
   permissions?: string;
   canAllow: boolean;
   canDeny: boolean;
+  canCancel?: boolean;
   submitted: boolean;
   expiresAt?: number;
 };

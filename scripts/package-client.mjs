@@ -1,5 +1,7 @@
 import { readdir, readFile, mkdir, writeFile, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
+import { createHash, createPrivateKey, createPublicKey, sign, verify } from "node:crypto";
+import { updateModules, maxUpdateSize } from "../shared/client-update.ts";
 import { execFileSync } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -90,7 +92,7 @@ await include("scripts/workbench-state.mjs", app + "scripts/workbench-state.mjs"
 await include("client/windows/README.md", "README.md");
 for (const name of ["LICENSE", "NOTICE", "THIRD_PARTY_NOTICES.md"]) await include(name, name);
 files[app+"package.json"] = Buffer.from(JSON.stringify({private:true,type:"module",version:clientVersion}));
-for (const f of [...(await readdir(path.join(root,"shared"))).filter(f=>f.endsWith(".ts")).map(f=>"shared/"+f), "bridge/connection.ts", "bridge/main.ts", "bridge/stdio.ts", "bridge/pipe.ts", "bridge/turn-error.ts", "bridge/approval.ts",
+for (const f of [...(await readdir(path.join(root,"shared"))).filter(f=>f.endsWith(".ts")).map(f=>"shared/"+f), "bridge/connection.ts", "bridge/main.ts", "bridge/stdio.ts", "bridge/shared-server.ts", "bridge/pipe.ts", "bridge/turn-error.ts", "bridge/approval.ts",
   ...(await readdir(path.join(root, "server"))).filter(f => f.endsWith(".ts")).map(f => "server/" + f)])
   await include(f, app + f);
 files["Codex Hub Client.exe"] = await windowsGui();
@@ -99,5 +101,39 @@ await include("scripts/approvals.ps1", app + "scripts/approvals.ps1", "ps");
 await include("scripts/approval-config.mjs", app + "scripts/approval-config.mjs");
 await include("scripts/permission-hook.mjs", app + "scripts/permission-hook.mjs");
 await include("scripts/connect.ps1", app + "scripts/connect.ps1", "ps");
-await writeFile(path.join(root, "release", filename), zipSync(files, { level: 9, mtime: new Date(2020, 0, 1) }));
+const output = path.join(root, "release", filename);
+// Signing is opt-in for a single HTTPS origin. Generic builds have no trust anchor.
+await rm(output + ".update", {force:true});
+if (process.env.CODEX_HUB_SIGNING_KEY) {
+  if (!portalOrigin.startsWith("https://")) throw Error("Signed updates require an HTTPS PORTAL_ORIGIN");
+  const key = createPrivateKey(await readFile(process.env.CODEX_HUB_SIGNING_KEY));
+  if (key.asymmetricKeyType !== "ed25519") throw Error("Expected Ed25519 signing key");
+  const publicKey = createPublicKey(key).export({type:"spki", format:"pem"});
+  const modules = Object.fromEntries(updateModules.map(name =>
+    [name, files["app/server/" + name + ".ts"].toString("utf8")]));
+  // Hash the unchanged host, native UI sources and dependency contents, not the
+  // EXE timestamp/version resource or the replaceable business modules.
+  const hash = createHash("sha256");
+  function fingerprint(name, bytes) {
+    hash.update(name + "\0").update(createHash("sha256").update(bytes).digest());
+  }
+  for (const name of Object.keys(files).sort()) {
+    if (name === "THIRD_PARTY_NOTICES.md" || name === "NOTICE" || name === "LICENSE" ||
+        name === "Codex Hub Client.exe" || name === "README.md" || name === "app/package.json" ||
+        updateModules.some(m => name === "app/server/" + m + ".ts")) continue;
+    fingerprint(name, files[name]);
+  }
+  for (const name of ["Connector.cs","Language.cs","icons/codex.png"])
+    fingerprint(name, await readFile(path.join(root, "client/windows", name)));
+  const core = hash.digest("hex");
+  files["app/update-trust.json"] = Buffer.from(JSON.stringify({ publicKey, core, origin: portalOrigin }));
+  const payload = JSON.stringify({ version:clientVersion, core, origin:portalOrigin, modules });
+  const signature = sign(null, Buffer.from(payload), key);
+  if (!verify(null, Buffer.from(payload), publicKey, signature)) throw Error("Update key mismatch");
+  const envelope = JSON.stringify({payload, signature:signature.toString("base64")});
+  if (Buffer.byteLength(envelope) > maxUpdateSize) throw Error("Client update too large");
+  await writeFile(output + ".update", envelope);
+  console.log("Signed business update", clientVersion, core.slice(0,12));
+} else console.warn("No release signing key. Full installer only, no hot update published.");
+await writeFile(output, zipSync(files, { level: 9, mtime: new Date(2020, 0, 1) }));
 console.log("release/" + filename);

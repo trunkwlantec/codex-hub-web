@@ -34,7 +34,8 @@ export function approvalDetails(method: unknown, params: Row, preview?: ItemPrev
   const permissions = additional == null ? undefined : text(JSON.stringify(additional, null, 2), 32_768);
   const allows = (value: ApprovalDecision) =>
     params.availableDecisions == null || (Array.isArray(params.availableDecisions) && params.availableDecisions.includes(value));
-  const base = { reason: text(params.reason, 8192), permissions, canDeny: allows("decline") };
+  const base = { reason: text(params.reason, 8192), permissions, canDeny: allows("decline"),
+    ...(Array.isArray(params.availableDecisions) && allows("cancel") ? { canCancel: true } : {}) };
   const canAllow = allows("accept") && (additional == null || permissions !== undefined);
   if (method === "item/fileChange/requestApproval") {
     const affected = (params.changes == null ? preview?.files : files(params.changes));

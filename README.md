@@ -38,7 +38,7 @@ Swipe across the tabs on your phone and tap your home or office PC to see its pr
   <img src="docs/screenshots/dashboard.en.png" width="72%" alt="Home and office host tabs, projects and chats in a desktop browser" />
 </p>
 
-**Codex Hub v0.8.4** can run on Docker Desktop or in a local Linux VM. **Codex Hub Client** runs alongside Codex Desktop on each Windows machine. The client connects out to your server, so the client itself needs no inbound port. Keep the host awake, online and signed in, with both apps running.
+**Codex Hub v0.8.14** can run on Docker Desktop or in a local Linux VM. **Codex Hub Client** runs alongside Codex Desktop on each Windows machine. The client connects out to your server, so the client itself needs no inbound port. Keep the host awake, online and signed in, with both apps running.
 
 ## From a bug report to a fix
 
@@ -48,21 +48,15 @@ Swipe across the tabs on your phone and tap your home or office PC to see its pr
 2. **Review the approach.** When the host supports it, choose **Plan**, review the proposal, then select **Implement plan**. Open the goal indicator to check progress, time and token usage.
 3. **Follow up from another device.** Sign in and open the same chat. Review file changes, tap a screenshot in a reply to open the original, or download a linked result up to 100 MB. If the connection drops during submission, choose **Check again** before resending.
 
-The controls you see depend on the connected Codex version and session. Some approvals require the original desktop. Replies to asynchronous desktop questions are sent as a regular chat message, so the desktop question card may remain visible.
+A chat in **Shared with me** uses the same conversation view as your own chats. Switch between conversations grouped by sender. A read-only grant hides the composer. An interactive grant applies only to that chat and never grants approval rights.
 
-In **Shared with me**, recipients with permission to send messages can select options or type answers to desktop questions. Read-only recipients see the waiting status. Neither sharing a chat nor sharing a Codex instance grants approval rights.
+## Answer questions and review requests on your phone
 
-## Approve requests from a phone (optional, Windows v0.8.4 or later)
+1. Pair with a trusted HTTPS portal. Save your work and quit Codex Desktop when prompted. The Windows client starts one App Server and opens Desktop against it. Keep the client running while tasks are active.
+2. Open the conversation on your phone. Answer pending questions in the chat. For supported approvals, sign in as the account that paired the host, review the command or changes, and choose a decision. Unsupported requests still require Desktop.
+3. When upgrading from the optional v0.8.4 approval hook, review the prompt to remove the old hook. The shared App Server does not require it.
 
-Codex Desktop handles approvals by default. To review new requests from your phone, set this up on the Windows host before leaving.
-
-1. Pair over HTTPS. Select **Approval · Off** in Codex Hub Client and confirm. Rebinding requires enabling it again.
-2. In Codex Desktop, open **Settings → Hooks** or **Review hooks**. Inspect the **Codex Hub · Web approval** permission hook and trust it if you agree. Restart Codex if needed. The client switch shows configuration only. Check trust in Codex itself.
-3. Keep both apps online. On the phone, sign in with the account that paired the host. Open the chat, review the directory, command or patch and permissions, then allow once or deny.
-
-Your portal relays commands, file paths and proposed changes. The client adds a user-level [Codex hook](https://developers.openai.com/codex/hooks/) in `%CODEX_HOME%\hooks.json` (default `%USERPROFILE%\.codex\hooks.json`), preserving an existing configuration in `hooks.json.before-codex-hub`. Select **Approval · On** to remove the client's entry.
-
-Only new Bash and apply_patch requests that match the active chat and turn qualify. Existing prompts, subagents and unsupported requests stay on the desktop. A disconnect or 90 seconds without a decision returns control to Codex. Closing the page never approves a request.
+Trusted LAN HTTP keeps the desktop connection mode. Open Codex Desktop manually and handle approvals there. The generic client requires manual upgrades. Self-hosters can opt into [signed module updates](docs/deployment.md#signed-module-updates).
 
 ## Share only what a teammate needs
 
@@ -73,7 +67,7 @@ Share with another account on the same portal. Choose the smallest scope that fi
 | Access | Where to grant it | What the recipient can do |
 | --- | --- | --- |
 | Read only | **Chat actions → Share chat** | Read the selected chat without sending messages. |
-| Can interact | **Chat actions → Share chat** | Send messages and upload files to that chat under its existing workspace and approval settings. |
+| Can interact | **Chat actions → Share chat** | Send messages, attach files, answer questions, choose a model and use plans or goals when supported. Only the owner can approve requests. |
 | One Codex instance | **Settings → Share Codex** | View chats and attachments on that instance, start new chats and manage existing ones. Reserve this for trusted collaborators. |
 
 Open **Shared with me** in the top bar to browse chats grouped by sender. Search by person or chat title. On a phone, use the menu in the upper left to switch chats. **Settings → Shared with me** also opens the list. Owners can change chat permissions and revoke grants under **Settings → Shared by me**. Making a chat read-only does not limit access granted separately through the shared Codex instance.
@@ -170,7 +164,7 @@ After pairing a Windows machine, switch your phone to mobile data. Open `/health
 
 The portal and client default to Chinese. Select **English** on the sign-in page or in **Settings**, and at the top right of the Windows client. Each saves its own preference.
 
-1. Install Node.js 24 or later. Sign in to Codex Desktop and keep it running.
+1. Install Node.js 24 or later and sign in to the Microsoft Store version of Codex Desktop. For HTTPS, save your work and quit Codex Desktop before connecting. The client will reopen it.
 2. On the portal, select **Settings → Add Codex**. Download the Windows ZIP and copy a one-time pairing code. The code expires in 10 minutes.
 3. Extract the entire ZIP, then open **Codex Hub Client.exe → Pair & connect**. Verify the address and enter the code. The generic release ZIP also asks for your portal’s HTTPS or trusted LAN HTTP address. A ZIP downloaded from your portal already includes it.
 4. Once the client says **Online**, open the new host tab in the browser. Repeat with a fresh code for each additional machine.

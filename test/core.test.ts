@@ -653,7 +653,7 @@ test("live footer follows public activity across item pages, parallel steps and 
   assert.equal(await activity(), undefined);
 });
 
-test("async desktop questions survive acknowledgement and long outputs, and clear individually", async () => {
+test("async desktop questions survive acknowledgement and long outputs, and clear individually", async t => {
   const turn = randomUUID(), id = randomUUID();
   const item = (payload: unknown) => JSON.stringify({ type: "response_item", payload });
   const event = (type: string) => JSON.stringify({ type: "event_msg", payload: { type, turn_id: turn } });
@@ -704,10 +704,49 @@ test("async desktop questions survive acknowledgement and long outputs, and clea
     process.env.CODEX_HOME = home;
     await writeFile(file, data.join("\n"));
     assert.deepEqual((await liveTurn(id, turn))?.questions, remaining);
+    const adapter = new AppServerCodex({} as never);
+    const hub = new Hub(adapter);
+    t.after(() => {
+      adapter.close();
+      db.prepare("DELETE FROM events WHERE thread=?").run(id);
+    });
+    const thread = { id, title: "Shared desktop", kind: "codex", hostId: "local",
+      status: { type: "active" }, updatedAt: Math.floor(Date.now() / 1000) };
+    let status = "inProgress";
+    t.mock.method(adapter, "call", async (name: string) => {
+      if (name === "list_projects") return { projects: [] };
+      if (name === "list_threads") return { threads: [thread] };
+      if (name === "read_thread") return { thread, turns: [{ id: turn, status, items: [] }] };
+      throw Error(name);
+    });
+    await hub.sync();
+    assert.equal(hub.threads[0].attention, "input");
+    assert.equal(hub.questionCounts.get(id), 2);
+    assert.ok(notifications().some(event => event.thread === id && event.state === "等待输入"));
+    assert.deepEqual((await hub.detail(id, undefined, undefined, turn, true)).desktopQuestions, remaining);
+    assert.equal((await hub.detail(id, "older")).desktopQuestions, undefined);
+    const native = t.mock.method(adapter, "pendingInputs", () => [
+      { token: randomUUID(), threadId: id, turnId: turn, questions: [{ id: "native", header: "问答", question: "第一题" }] }
+    ]);
+    const page = await hub.detail(id);
+    assert.equal(page.questions?.length, 1);
+    assert.equal(page.desktopQuestions, undefined);
+    native.mock.restore();
     await writeFile(file, [...data, answer("b", 0)].join("\n"));
     assert.deepEqual((await liveTurn(id, turn))?.questions, remaining.slice(0, 1));
+    assert.deepEqual((await hub.detail(id)).desktopQuestions, remaining.slice(0, 1));
+    status = "completed";
+    await writeFile(file, [...data, event("task_complete")].join("\n"));
+    assert.deepEqual((await hub.detail(id)).desktopQuestions, remaining);
+    status = "interrupted";
+    assert.equal((await hub.detail(id)).desktopQuestions, undefined);
+    status = "inProgress";
     await writeFile(file, [...data, reply].join("\n"));
     assert.deepEqual((await liveTurn(id, turn))?.questions, []);
+    await hub.sync();
+    assert.equal(hub.threads[0].attention, null);
+    assert.equal(hub.questionCounts.has(id), false);
+    assert.equal((await hub.detail(id)).desktopQuestions, undefined);
   } finally {
     if (old === undefined) delete process.env.CODEX_HOME;
     else process.env.CODEX_HOME = old;
@@ -1023,6 +1062,199 @@ test("pagination, replay after a lost response, archive and restore use desktop 
     (await h.write({ ...a, id: randomUUID(), value: false })).state,
     "confirmed",
   );
+});
+
+test("Shared server honors desktop projects, multiple roots and pinned order without dropping other threads", async (t) => {
+  const adapter = new AppServerCodex({} as never);
+  t.after(() => adapter.close());
+  const first = path.join(temp, "first"), second = path.join(temp, "other-root");
+  await Promise.all([first, second, path.join(temp, "second")].map(dir => mkdir(dir, { recursive: true })));
+  const p1 = randomUUID(), p2 = randomUUID();
+  const thread = (cwd: string) => ({ id: randomUUID(), cwd, status: { type: "idle" }, updatedAt: 1 });
+  const unmatched = thread(temp), nested = thread(path.join(second, "sub"));
+  const explicit = { ...thread(first), projectId: p2 };
+  const pin = { ...thread(first), section: { id: "pins" } };
+  const local = (adapter as any).local;
+  local.call = async (method: string, params: any) => {
+    if (method === "project/list") return params.cursor
+      ? { data: [{ id: p2, name: "Second", roots: [{ path: path.join(temp, "second") }] }] }
+      : { data: [{ id: p1, name: "First", roots: [{ path: first }, { path: second }] }], nextCursor: "projects" };
+    if (method === "threadSection/list") return { data: [{ id: "pins", name: "Pinned" }] };
+    if (method === "thread/list") {
+      assert.equal(params.archived, false);
+      assert.equal(params.currentAccountOnly, true);
+      if (params.sectionId) {
+        assert.equal(params.sectionId, "pins");
+        assert.equal(params.sortKey, "section_position");
+        return { data: [pin] };
+      }
+      assert.equal(params.sortKey, "updated_at");
+      return { data: [unmatched, nested, explicit] };
+    }
+    if (method === "thread/start") {
+      assert.equal(params.cwd, first);
+      assert.equal(params.projectId, p1);
+      return { thread: thread(first) };
+    }
+    if (method === "turn/start") return { turn: { id: randomUUID() } };
+    throw Error(method);
+  };
+  const hub = new Hub(adapter);
+  await hub.sync(true);
+  assert.equal(hub.online, true, hub.error);
+  assert.deepEqual(hub.projects.map(p => p.projectId), [p1, p2]);
+  assert.equal(hub.threads.length, 4);
+  const find = (id: string) => hub.threads.find(row => row.id === id)!;
+  assert.equal(find(pin.id).pinned, 0);
+  assert.equal(find(nested.id).projectId, p1);
+  assert.equal(find(explicit.id).projectId, p2);
+  assert.equal(find(unmatched.id).projectId, null);
+  await adapter.call("create_thread", { target: { projectId: p1 }, prompt: "test" });
+});
+
+test("Shared projects omit removed directories without changing archive access or hiding empty folders", async (t) => {
+  const adapter = new AppServerCodex({} as never);
+  t.after(() => adapter.close());
+  const root = await mkdtemp(path.join(temp, "catalog-"));
+  const missing = path.join(root, "removed"), empty = path.join(root, "empty");
+  await mkdir(empty);
+  const removed = randomUUID(), remaining = randomUUID(), archived = randomUUID();
+  const local = (adapter as any).local;
+  local.call = async (method: string, params: any) => {
+    if (method === "project/list") return { data: [
+      { id: removed, roots: [{ path: missing }] },
+      { id: remaining, roots: [{ path: missing }, { path: empty }] },
+    ] };
+    if (method === "thread/list" && params.archived)
+      return { data: [{ id: archived, cwd: missing, projectId: removed }] };
+    throw Error(method);
+  };
+  const { projects } = await adapter.call("list_projects");
+  assert.deepEqual(projects.map((p: any) => p.projectId), [remaining]);
+  assert.equal(projects[0].path, empty);
+  assert.deepEqual(projects[0].roots, [empty]);
+  await assert.rejects(adapter.call("create_thread", { target: { projectId: removed }, prompt: "test" }), /项目不存在/);
+  assert.equal((await adapter.call("list_archived_threads")).threads[0].id, archived);
+  await mkdir(missing);
+  assert.equal((await adapter.call("list_projects")).projects.length, 2);
+});
+
+test("Shared sidebar maps pending desktop project migrations without changing cwd or overriding native IDs", async (t) => {
+  const home = await mkdtemp(path.join(temp, "desktop-home-"));
+  const previous = process.env.CODEX_HOME;
+  process.env.CODEX_HOME = home;
+  const adapter = new AppServerCodex({} as never);
+  t.after(() => {
+    adapter.close();
+    if (previous === undefined) delete process.env.CODEX_HOME;
+    else process.env.CODEX_HOME = previous;
+  });
+  const projectId = randomUUID(), native = randomUUID(), id = randomUUID(), cwd = path.join(temp, "renamed");
+  const state = new DatabaseSync(path.join(home, ".codex-global-state.sqlite"));
+  state.exec("CREATE TABLE settings(scope TEXT, key TEXT, value TEXT)");
+  const add = state.prepare("INSERT INTO settings VALUES('global',?,?)");
+  add.run("thread-project-assignments", JSON.stringify({ [id]: { projectKind: "local", projectId: "prior" } }));
+  add.run("app-server-project-id-by-legacy-project-id-by-host", JSON.stringify({ ["local:" + home]: { prior: projectId } }));
+  state.close();
+  let assigned: string | null = null;
+  t.mock.method(adapter["local"], "call", async (method: string) => {
+    if (method === "project/list") return { data: [{ id: projectId, roots: [{ path: home }] }] };
+    if (method === "thread/list") return { data: [{ id, cwd, projectId: assigned }] };
+    throw Error(method);
+  });
+  await adapter.call("list_projects");
+  const read = async () => (await adapter.call("list_threads", { mode: "history" })).threads[0];
+  assert.equal((await read()).projectId, projectId);
+  assert.equal((await read()).cwd, cwd);
+  assigned = native;
+  assert.equal((await read()).projectId, native);
+  assigned = null;
+  await rm(path.join(home, ".codex-global-state.sqlite"));
+  await adapter.call("list_projects");
+  assert.equal((await read()).projectId, null);
+});
+
+test("Composer goal starts one native goal, checks receipts and never steers a busy turn", async (t) => {
+  const adapter = new AppServerCodex();
+  t.after(() => adapter.close());
+  const hub = new Hub(adapter);
+  const thread = { id: randomUUID(), status: { type: "idle" } };
+  const created = { ...thread, id: randomUUID() };
+  const rpc = adapter["local"];
+  rpc.modes = { goals: true, plan: true };
+  let busy = false;
+  const changes: any[] = [];
+  t.mock.method(rpc, "call", async (method: string, params: any) => {
+    if (method === "thread/start") return { thread: created };
+    if (method === "thread/read" || method === "thread/resume") return { thread };
+    if (method === "thread/turns/list") return { data: busy ? [{ id: randomUUID(), status: "inProgress" }] : [] };
+    if (method === "thread/goal/get") return { goal: changes.find(g => g.threadId === params.threadId) ?? null };
+    assert.equal(method, "thread/goal/set");
+    changes.push(params);
+    if (params.threadId === created.id) throw Object.assign(Error("lost reply"), { statusCode: 503 });
+    return { goal: params };
+  });
+  hub.threads = [thread];
+  hub.online = true;
+  assert.ok(hub.status().tools.includes("web_goal_mode"));
+  const send = { id: randomUUID(), action: "send", threadId: thread.id, mode: "goal", prompt: "Test objective" };
+  busy = true;
+  await assert.rejects(hub.write(send), { statusCode: 409 });
+  busy = false;
+  assert.equal((await hub.write(send)).state, "confirmed");
+  assert.equal((await hub.write(send)).state, "confirmed");
+  assert.equal((await hub.write({ ...send, id: randomUUID() })).state, "rejected");
+  assert.deepEqual(changes, [{ threadId: thread.id, objective: send.prompt, origin: "user", status: "active" }]);
+  const create = { id: randomUUID(), action: "create", mode: "goal", prompt: "New objective" };
+  assert.equal((await hub.write(create)).state, "pending");
+  assert.equal((await hub.write(create)).state, "confirmed");
+  assert.equal((await hub.write(create)).threadId, created.id);
+  assert.equal(changes.length, 2);
+});
+
+test("Goals switch native Plan to Default before activation and can recover an idle goal without a new prompt", async t => {
+  const adapter = new AppServerCodex();
+  t.after(() => adapter.close());
+  const rpc = adapter["local"];
+  rpc.modes = {goals:true, plan:true};
+  const threadId = randomUUID();
+  const thread = {id:threadId, status:{type:"idle"}};
+  const calls: string[] = [];
+  let goal: any = null;
+  let mode = "plan", fail = true;
+  t.mock.method(rpc, "call", async (method: string, args: any) => {
+    assert.equal(args.threadId, threadId);
+    calls.push(method);
+    if (method === "thread/resume") return {thread, model:"current-model", reasoningEffort:"high", collaborationMode:{mode}};
+    if (method === "thread/goal/get") return {goal};
+    if (method === "thread/settings/update") {
+      assert.deepEqual(args.collaborationMode, {mode:"default", settings:{
+        model:"current-model", reasoning_effort:"high", developer_instructions:null,
+      }});
+      if (fail) throw Error("unsupported");
+      mode = "default";
+      return {};
+    }
+    assert.equal(method, "thread/goal/set");
+    assert.equal(mode, "default");
+    if (goal) assert.equal(args.objective, undefined);
+    goal = {...goal, ...args};
+    return {goal};
+  });
+  const start = () => adapter.updateControl("goalStart", {threadId, objective:"test", tokenBudget:500});
+  await assert.rejects(start(), {statusCode:409});
+  assert.equal(goal, null);
+  fail = false;
+  await start();
+  assert.deepEqual(calls.slice(-2), ["thread/settings/update", "thread/goal/set"]);
+  mode = "plan";
+  await adapter.updateControl("goalResume", {threadId});
+  assert.deepEqual(calls.slice(-2), ["thread/settings/update", "thread/goal/set"]);
+  assert.equal(goal!.tokenBudget, 500);
+  assert.equal(goal!.objective, "test");
+  thread.status.type = "active";
+  await assert.rejects(adapter.updateControl("goalResume", {threadId}), {statusCode:409});
+  assert.equal(calls.filter(m => m === "thread/goal/set").length, 2);
 });
 
 test("Codex App Server steers the current turn and reconciles a lost reply without resending", async (t) => {

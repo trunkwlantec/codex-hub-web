@@ -1,7 +1,7 @@
 import Fastify from "fastify";
 import type { FastifyReply, FastifyRequest } from "fastify";
 import serve from "@fastify/static";
-import { existsSync } from "node:fs";
+import { existsSync, createReadStream } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { unzipSync, zipSync } from "fflate";
 import { windowsPackage, clientVersion } from "../shared/client-packages.ts";
@@ -9,6 +9,7 @@ import { lt } from "semver";
 import { fileURLToPath } from "node:url";
 import { isLanAddress, isLoopback } from "../shared/portal-origin.ts";
 import { Relay } from "./relay.ts";
+import { sharedCommand, threadControls } from "./thread-controls.ts";
 import { Store, sessionAge, fault, type SessionWriteMode } from "./store.ts";
 import { gatewayOrigin, idPattern } from "../shared/link.ts";
 import { isToolId, toolLabels, type ToolId } from "../shared/tools.ts";
@@ -97,7 +98,7 @@ export async function portal(options: { directory: string; origin: string; pushT
   function wholeAgentPeer(device: string, write: boolean, tool: ToolId) {
     const peer = collaborationPeer(device, write, tool);
     if (!peer.tools[tool]?.tools.includes(wholeAgentCapability))
-      throw fault(503, "请在原主机更新 " + toolLabels[tool] + " 接入端后再共享此 Codex");
+      throw fault(503, "请在原主机更新 " + toolLabels[tool] + " 接入端以共享整个 Codex 工作台");
     return peer;
   }
   function roleOf(value: unknown): ShareRole {
@@ -388,7 +389,7 @@ export async function portal(options: { directory: string; origin: string; pushT
     }
     return tail + (query.size ? "?" + query : "");
   }
-  app.get<{ Params: { id: string }; Querystring: { checkInput?: string } }>("/api/shared-codex/:id/access", async (req, reply) => {
+  app.get<{ Params: { id: string }; Querystring: { checkInput?: string; workbench?: string } }>("/api/shared-codex/:id/access", async (req, reply) => {
     const recipient = member(req).id, { id } = req.params;
     const grant = store.incomingShare(recipient, id);
     if (!grant) throw fault(404, "共享已取消或不存在");
@@ -396,7 +397,9 @@ export async function portal(options: { directory: string; origin: string; pushT
     const canOperate = grant.role === "operate" && (grant.writeMode === "thread" ?
       !!codex?.online && codex.tools.includes("web_codex_shares") : !!codex?.tools.includes(scopedWritesCapability));
     // Scoped collaboration writes require an idle turn. Thread grants use the owner's send action.
+    const workbench = req.query.workbench === "1";
     const access = { role: grant.role, canOperate,
+      ...(workbench ? { online: !!codex?.online, standard: grant.writeMode === "thread" } : {}),
       canSendWhileRunning: canOperate && grant.writeMode !== "thread" ? undefined :
         canOperate && !!codex?.tools.includes("web_send_while_running") };
     if (req.query.checkInput !== "1" || !peer || !codex?.online) return access;
@@ -419,9 +422,11 @@ export async function portal(options: { directory: string; origin: string; pushT
           Array.isArray(q.options) && q.options.every(option => typeof option === "string"));
       const attention = status.questions?.length || hasQuestions ? "input" : codexAttention(status.thread);
       // Never return the private thread detail, tool IDs, or native approval tokens.
-      if (!head?.id || !["inProgress","completed"].includes(head.status) ||
-          status.thread.archived || status.thread.historyOnly) return { ...access, attention };
-      return { ...access, attention, questionTurn: head.id, questionStatus: head.status,
+      if (status.thread.archived || status.thread.historyOnly) return { ...access, attention, canOperate:false };
+      const controls = workbench && canOperate && grant.writeMode === "thread"
+        ? threadControls(id, status, codex.tools) : undefined;
+      if (!head?.id || !["inProgress","completed"].includes(head.status)) return { ...access, attention, controls };
+      return { ...access, attention, controls, questionTurn: head.id, questionStatus: head.status,
         desktopQuestions: canOperate && grant.writeMode === "thread" && hasQuestions
           ? questions.map(({title, options}) => ({title, options})) : undefined };
     });
@@ -444,7 +449,7 @@ export async function portal(options: { directory: string; origin: string; pushT
   });
   app.post<{ Params: AgentTarget; Body: { username?: unknown; access?: unknown } }>(ownerAgent, req => {
     const { account, device, tool } = agentTarget(req);
-    if (req.body?.access !== "workbench") throw fault(400, "请刷新网页，确认共享所选的 Codex");
+    if (req.body?.access !== "workbench") throw fault(400, "请从新版网页确认授予完整工作台权限");
     const recipient = store.recipient(account.id, req.body?.username);
     throttle("share-agent:" + account.id, 60);
     store.grantFullAgent(account.id, device, recipient, tool);
@@ -479,6 +484,33 @@ export async function portal(options: { directory: string; origin: string; pushT
     return { id, recipient, project, thread, tool, allowed, whole, standard, role: grant.role,
       peer: standard ? sharePeer(grant.device) : whole ? wholeAgentPeer(grant.device, write, tool) : collaborationPeer(grant.device, write, tool) };
   }
+  app.get<{ Params: SharedParams }>("/api/shared-codex/:id/models", (req, reply) => {
+    const c = sharedContext(req, false, true);
+    if (!c.standard) throw fault(403, "此共享不支持该操作");
+    return tracked(req, reply, c.recipient, c.allowed, async signal => {
+      const data = await relay.toolJson<{models: import("../src/api.ts").ModelOption[]; fields: Record<string,string[]>}>(
+        c.peer, "models", undefined, signal);
+      return {models:data.models.map(({id,name,efforts,defaultEffort}) => ({id,name,efforts,defaultEffort})),
+        fields:{send_message_to_thread:data.fields.send_message_to_thread || []}};
+    });
+  });
+  app.post<{ Params: SharedParams; Body: Record<string,unknown> }>("/api/shared-codex/:id/commands", {bodyLimit:180000}, (req, reply) => {
+    const c = sharedContext(req, false, true);
+    if (!c.standard || !c.thread) throw fault(403, "此共享不支持该操作");
+    const {id} = req.body ?? {};
+    if (typeof id !== "string" || !idPattern.test(id)) throw fault(400, "请求缺少唯一标识");
+    throttle("collaboration:" + c.recipient, 120);
+    return tracked(req, reply, c.recipient, c.allowed, async signal => {
+      const detail = await relay.toolJson<Detail>(c.peer, "threads/" + c.thread + "?view=recent", undefined, signal);
+      if (signal.aborted || !c.allowed() || detail.thread?.id !== c.thread) throw fault(403, "共享权限已变更");
+      const cmd = sharedCommand(c.id, detail, c.peer.tools.codex.tools, req.body);
+      // The owner and all recipients must use the same id for a verified plan.
+      const plan = cmd.action === "executePlan" ? id : undefined;
+      const localId = store.sessionShareRequest(c.id, id.toLowerCase(), true, plan);
+      if (!localId || (plan && localId !== plan)) throw fault(409, "请求标识已使用");
+      return relay.toolJson(c.peer, "actions", {id:localId, ...cmd, threadId:c.thread}, signal);
+    });
+  });
   app.get<{ Params: SharedParams; Querystring: { archived?: string; cursor?: string } }>("/api/shared-agents/:id/threads", (req, reply) => {
     const c = sharedContext(req, true);
     const { archived, cursor } = req.query;
@@ -515,7 +547,8 @@ export async function portal(options: { directory: string; origin: string; pushT
   });
   for (const [base, agent] of [["/api/shared-codex/:id", false], ["/api/shared-agents/:id", true],
     ["/api/shared-agents/:id/thread/:thread", true]] as const) {
-    app.post<{ Params: SharedParams; Body: { id?: string; prompt?: string; attachments?: string[]; project?: unknown } }>(
+    app.post<{ Params: SharedParams; Body: { id?: string; prompt?: string; attachments?: string[]; project?: unknown;
+      mode?: unknown; model?: unknown; thinking?: unknown } }>(
       base + "/actions", { bodyLimit: 180000 }, (req, reply) => {
         const c = sharedContext(req, agent, true), body = req.body;
         if (!body || typeof body.id !== "string" || !idPattern.test(body.id) || typeof body.prompt !== "string" ||
@@ -524,13 +557,20 @@ export async function portal(options: { directory: string; origin: string; pushT
           throw fault(400, "消息格式无效");
         throttle("collaboration:" + c.recipient, 120);
         if (c.standard) {
+          const {mode, model, thinking} = body;
+          const tools = c.peer.tools.codex.tools;
+          if (mode !== undefined && !(mode === "goal" && tools.includes("web_goal_mode")) &&
+              !((mode === "plan" || mode === "default") && tools.includes("web_plan_mode")))
+            throw fault(400, "无效会话模式");
+          if ([model,thinking].some(value => value !== undefined && typeof value !== "string"))
+            throw fault(400, "消息格式无效");
           const attachments = body.attachments ?? [];
           if (new Set(attachments).size !== attachments.length || !attachments.every(id => store.sessionShareOwnsUpload(c.id, id)))
             throw fault(403, "附件不属于这条会话的共享授权");
           const id = store.sessionShareRequest(c.id, body.id.toLowerCase(), true);
           if (!id) throw fault(409, "无法登记提交记录");
           return tracked(req, reply, c.recipient, c.allowed, signal => relay.toolJson(c.peer, "actions", {
-            id, action: "send", threadId: c.thread, prompt: body.prompt, attachments,
+            id, action: "send", threadId: c.thread, prompt: body.prompt, attachments, mode, model, thinking,
           }, signal));
         }
         let project = c.project;
@@ -602,9 +642,17 @@ export async function portal(options: { directory: string; origin: string; pushT
     const { device, thread } = req.params;
     const peer = ownerApprovalPeer(req, device, thread);
     const { token, decision } = req.body ?? {};
-    if (typeof token !== "string" || !idPattern.test(token) || (decision !== "accept" && decision !== "decline"))
+    if (typeof token !== "string" || !idPattern.test(token) || (decision !== "accept" && decision !== "decline" && decision !== "cancel"))
       throw fault(400, "审批请求无效");
     return relay.toolJson(peer, "approvals/" + thread, { token, decision });
+  });
+  app.get<{ Params: SharedParams }>("/api/shared-codex/:id/events", (req, reply) => {
+    const recipient = member(req).id, {id} = req.params;
+    const grant = store.incomingShare(recipient, id);
+    if (!grant) throw fault(404, "共享已取消或不存在");
+    const peer = sharePeer(grant.device);
+    return tracked(req, reply, recipient, () => store.incomingShare(recipient,id)?.role === grant.role,
+      signal => streamState(req, reply, peer, () => ({online:!!peer.tools.codex?.online}), signal));
   });
   async function forwardWorkbench(req: FastifyRequest, reply: FastifyReply, device: string, tool: ToolId,
     prefix: string, signal?: AbortSignal) {
@@ -621,6 +669,10 @@ export async function portal(options: { directory: string; origin: string; pushT
     if (path !== "events" || req.method !== "GET") {
       return relay.forward(peer, tool, path, req, reply, signal);
     }
+    return streamState(req,reply,peer,() => peer.tools[tool],signal);
+  }
+  async function streamState(req: FastifyRequest, reply: FastifyReply, peer: ReturnType<typeof sharePeer>,
+    snapshot: () => unknown, signal?: AbortSignal) {
     const session = token(req);
     reply.hijack();
     const res = reply.raw;
@@ -632,7 +684,7 @@ export async function portal(options: { directory: string; origin: string; pushT
     const close = () => res.end();
     const write = () => {
       if (signal?.aborted || !store.user(session)) close();
-      else res.write("data: " + JSON.stringify(peer.tools[tool]) + "\n\n");
+      else res.write("data: " + JSON.stringify(snapshot()) + "\n\n");
     };
     await new Promise<void>(resolve => {
       const timer = setInterval(() => {
@@ -690,6 +742,17 @@ export async function portal(options: { directory: string; origin: string; pushT
       return Buffer.from(zipSync(files, { level: 6, mtime: new Date(2020, 0, 1) }));
     }).catch(error => { download = undefined; throw error; });
   }
+  app.get("/api/client-update/windows", (req, reply) => {
+    const credential = /^Bearer ([0-9a-f]{64})$/.exec(req.headers.authorization || "")?.[1];
+    if (!credential || !store.authenticate(credential)) throw fault(401, "接入端未绑定");
+    reply.header("Cache-Control", "private, no-store");
+    if (req.headers["x-aihub-client-version"] === clientVersion) return reply.code(204).send();
+    if (!existsSync(archive + ".update")) {
+      if (!existsSync(archive)) throw fault(503, "请先构建 Windows 接入包");
+      return reply.header("x-aihub-full-version", clientVersion).code(204).send();
+    }
+    return reply.type("application/octet-stream").send(createReadStream(archive + ".update"));
+  });
   app.get("/api/client-package/windows", async (req, reply) => {
     member(req);
     if (!existsSync(archive)) throw fault(503, "请先构建 Windows 接入包");

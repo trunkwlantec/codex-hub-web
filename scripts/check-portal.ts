@@ -340,6 +340,7 @@ try {
   const shareRecipient = await store.createUser("collaborator", password);
   const ids: string[] = [];
   const writes: string[] = [];
+  const sentGoals: string[] = [];
   const archiveRequests: string[] = [];
   const replies = [
     { question: "测试环境要开放给哪些设备？", answer: "允许测试网段，仍需账号认证。" },
@@ -350,12 +351,13 @@ try {
     text: " <send_user_message_question_reply>\r\n" + JSON.stringify(replies) + "\r\n</send_user_message_question_reply>\n",
   };
   const packageFile = { id: "a".repeat(64), name: windowsPackage };
+  const htmlFile = { id: "e".repeat(64), name: "index.html" };
   const reportFile = { id: "b".repeat(64), name: "汇总 01.pdf" };
-  const sampleImage = { id: "d".repeat(64), name: "preview.png" };
+  const sampleImage = { id: "d".repeat(64), name: "wheel-counter.png" };
   const richReply = [
-    "![界面截图](C:/Users/demo/.codex/visualizations/2026/12/18/" + threadId + "/preview.png)",
-    "![外部图片](https://example.com/preview.png)",
-    "[下载 Codex Hub Client v" + clientVersion + "](C:/demo/release/" + packageFile.name + ")",
+    "![转盘截图](C:/Users/demo/.codex/visualizations/2026/12/18/" + threadId + "/wheel-counter.png)",
+    "![外部图片](https://example.com/wheel-counter.png)",
+    "[下载 Codex Hub Client v" + clientVersion + "](C:/Source/release/" + packageFile.name + ")",
     "[汇总报告](<file:///C:/reports/汇总%2001.pdf>) · [外部链接](https://example.com/" + packageFile.name + ")",
     "[本地同名甲](a/result.txt) · [本地同名乙](b/result.txt)",
     "| 功能 | 难度 | 预计工作量 |\n| --- | --- | ---: |\n| Codex CLI 接入 | 🟢 简单 | 1～2 天 |\n| Codex 桌面版 | 🟠 较难 | 3～5 天 |",
@@ -369,8 +371,15 @@ try {
   const visitorAnswers: string[] = [];
   const sharedMessages: { id: string; role: "user"; text: string; files: [] }[] = [];
   let desktopGoal = "";
+  let homeGoal = "";
+  let goalTask = false;
   let desktopApproval = false;
   let promptCount = 0;
+  let planToken = "";
+  let proposal = "", proposalHistory = false;
+  const revisions: {mode: string; prompt: string; attachments?: string[]}[] = [];
+  const executions: {id: string; planTurn: string}[] = [];
+  const planReplies: {token:string; answers:Record<string,string>}[] = [];
   const answerMessages: {action: string; threadId: string; prompt: string}[] = [];
   let promptsFinished = false;
   let activeApproval: CodexApproval | undefined;
@@ -405,7 +414,7 @@ try {
             status: () => ({
               online: true,
               lastSync: Date.now(),
-              tools: name === "家用电脑" ? ["web_plan_mode", "web_thread_goal", "web_codex_shares", codexApprovalCapability,
+              tools: name === "家用电脑" ? ["web_plan_mode", "web_thread_goal", "web_goal_mode", "web_codex_shares", codexApprovalCapability,
                 ...(supportsAppend ? ["web_send_while_running"] : [])] : (desktopApproval && activeApproval ? [codexApprovalCapability] : []),
               revision: 1,
               error: "",
@@ -423,6 +432,11 @@ try {
               if (path === "previews/" + sampleImage.id)
                 return new Response(Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+nmQAAAABJRU5ErkJggg==", "base64"),
                   { headers: { "content-type": "image/png" } });
+              if (path === "threads/" + threadId + "/share/files/" + htmlFile.id)
+                return new Response("<h1>shared</h1>", { headers: {
+                  "content-type": "application/octet-stream",
+                  "content-disposition": "attachment; filename=index.html",
+                } });
               if (path === "files/" + packageFile.id)
                 return new Response(name + "下载样本", { headers: {
                   "content-type": "application/octet-stream",
@@ -439,7 +453,9 @@ try {
               if (path === `threads/${threadId}/share`) return Response.json({ title: "独立共享会话", canSend: true });
               if (path.startsWith(`threads/${threadId}/share/history`))
                 return Response.json({ title: "独立共享会话", attention: visitorQuestion ? null : undefined, turns: homeFlags.length ? [{ id: liveTurn, status: visitorStatus, items: sharedMessages }] :
-                  [{id:"answered",status:"completed",items:[replyItem]}],
+                  [{id:"answered",status:"completed",items:[replyItem, {
+                    id:"output", role:"assistant", files:[htmlFile], text:"**[下载 index.html](</C:/demo/outputs/index.html>)**",
+                  }]}],
                   nextCursor: null });
               const pendingThread = name === "家用电脑" && homeFlags.length > 0 ?
                 { ...thread, status: { type: "active", activeFlags: homeFlags } } : undefined;
@@ -448,6 +464,33 @@ try {
                 for await (const chunk of transfer.input) chunks.push(chunk);
                 const action = JSON.parse(Buffer.concat(chunks).toString());
                 writes.push(action.id);
+                if (name === "家用电脑" && ["goalPause", "goalResume"].includes(action.action)) {
+                  assert.equal(action.threadId, threadId);
+                  homeGoal = action.action === "goalPause" ? "paused" : "active";
+                  goalTask = homeGoal === "active";
+                  return Response.json({state:"confirmed", threadId, message:"已同步"});
+                }
+                if (proposal && action.action === "send") {
+                  revisions.push({mode:action.mode, prompt:action.prompt, attachments:action.attachments});
+                  proposal = randomUUID();
+                  return Response.json({state:"confirmed", threadId, message:"已同步"});
+                }
+                if (action.action === "executePlan") {
+                  executions.push({id:action.id, planTurn:action.planTurn});
+                  proposalHistory = true;
+                  return Response.json({state:"confirmed", threadId, message:"已同步"});
+                }
+                if (action.mode === "goal") {
+                  assert.equal(action.action, "send");
+                  assert.equal(action.threadId, threadId);
+                  sentGoals.push(action.prompt);
+                  return Response.json({ state: "confirmed", threadId, message: "已同步" });
+                }
+                if (name === "办公电脑" && action.action === "answer") {
+                  planReplies.push({ token: action.token, answers: action.answers });
+                  planToken = "";
+                  return Response.json({state:"confirmed", threadId, message:"已同步"});
+                }
                 if (name === "办公电脑" && promptCount) {
                   answerMessages.push(action);
                   return Response.json({state:"pending", threadId});
@@ -496,11 +539,32 @@ try {
                   archived: true, title: second ? "归档第二页" : "归档第一页" }], nextCursor: second ? null : "next" });
               }
               if (path.split("?")[0] === "threads/" + threadId) {
+                if (name === "家用电脑" && homeGoal)
+                  return Response.json({thread:{...thread,status:{type:goalTask ? "active" : "idle"}},
+                    turns:goalTask ? [] : [{id:"prior-plan",status:"completed",items:[
+                      {id:"plan",role:"assistant",proposedPlan:true,text:"# 旧计划",files:[]}
+                    ]}], nextCursor:null, goal:{
+                    objective:"核对所有平台的登录状态，逐项验证移动端的显示效果和长文本换行",
+                    status:homeGoal, tokensUsed:12345, tokenBudget:50000, timeUsedSeconds:3661,
+                  }});
+                if (name === "家用电脑" && proposal) {
+                  const turn = {id:proposal, status:"completed", items:[{id:"proposed", role:"assistant",
+                    proposedPlan:true, text:"# 移动端布局调整\n\n优化竖屏下的阅读体验。\n\n1. 调整布局\n2. 验证交互", files:[]}]};
+                  return Response.json({thread, mode:proposalHistory ? "default" : "plan", nextCursor:null,
+                    turns:proposalHistory ? [{id:"after-plan",status:"completed",items:[]},turn] : [turn]});
+                }
                 if (pendingThread) return Response.json({ thread: pendingThread,
                   desktopQuestions: visitorQuestion ? [{title:visitorQuestion,options:["甲","乙"]}] : undefined, turns: [{ id: liveTurn, status: visitorStatus, items: [] }], nextCursor: null });
                 if (name === "办公电脑" && desktopApproval)
                   return Response.json({ thread: { ...thread, status: { type: "active", activeFlags: ["waitingOnApproval"] } },
                     turns: [{ id: liveTurn, status: "inProgress", items: [] }], nextCursor: null });
+                if (name === "办公电脑" && planToken)
+                  return Response.json({thread, turns:[{id:liveTurn, status:"inProgress", items:[]}], nextCursor:null,
+                    questions:[{token:planToken, threadId, turnId:liveTurn, questions:[
+                      {id:"view", header:"视图", question:"看板怎样展示？", options:[
+                        {label:"全屏", description:"展示全部内容"}, {label:"紧凑", description:"适合小屏"}]},
+                      {id:"note", header:"备注", question:"补充说明", isOther:true},
+                    ]}]});
                 if (name === "办公电脑" && promptCount)
                   return Response.json({ thread: promptsFinished ? thread : { ...thread, status: { type: "active", activeFlags: [] }, attention: "input" },
                     turns: [{ id: liveTurn, status:promptsFinished ? "completed" : "inProgress", items: [] }], nextCursor: null,
@@ -622,10 +686,121 @@ try {
         .click();
       await expect(page.locator(".chatTitle")).toHaveText(name + "会话");
       if (i === 0) {
-        await page.getByLabel("会话模式").selectOption("plan");
-        await expect(page.getByRole("button", {name:"设置目标"})).toBeVisible();
+        const add = page.getByRole("button", {name:"添加附件或选择模式"});
+        const tools = page.getByRole("group", {name:"消息工具"});
+        const beforeGoal = writes.length;
+        await add.click();
+        await expect(tools.getByRole("button")).toHaveText(["附件", "计划模式", "目标模式"]);
+        const chooser = page.waitForEvent("filechooser");
+        await tools.getByRole("button", {name:"附件"}).click();
+        await (await chooser).setFiles([]);
+        await expect(tools).toHaveCount(0);
+        await draft.fill("keep my draft");
+        await add.click();
+        await tools.getByRole("button", {name:"计划模式"}).click();
+        await expect(page.locator(".composeMode")).toHaveText("计划模式");
+        await add.click();
+        await expect(tools.getByRole("button", {name:"计划模式"})).toHaveAttribute("aria-pressed", "true");
+        await tools.getByRole("button", {name:"目标模式"}).click();
+        await expect(page.locator(".composeMode")).toHaveText("目标模式");
+        await page.getByRole("button", {name:"关闭目标模式"}).click();
+        await expect(page.locator(".composeMode")).toHaveCount(0);
+        await expect(draft).toHaveValue("keep my draft");
+        await add.click();
+        await tools.getByRole("button", {name:"目标模式"}).click();
+        await expect(page.getByRole("dialog")).toHaveCount(0);
+        await expect(page.getByRole("button", {name:"设置目标"})).toHaveCount(0);
+        await expect(draft).toHaveAttribute("placeholder", /输入目标/);
+        await draft.fill("goal from composer " + width);
+        assert.equal(writes.length, beforeGoal);
+        await page.getByRole("button", { name:"发送消息", exact:true }).click();
+        await expect.poll(() => sentGoals.at(-1)).toBe("goal from composer " + width);
+        await expect(draft).toHaveValue("");
+        assert.equal(writes.length, beforeGoal + 1);
+        await draft.fill("保留草稿");
+        homeGoal = "active";
+        agents[i].announce();
+        const goalStrip = page.locator("footer .goalStrip");
+        await expect(goalStrip).toContainText("等待启动");
+        await expect(page.locator(".planDecision")).toHaveCount(0);
+        await expect(draft).toBeVisible();
+        assert.equal(writes.length, beforeGoal + 1);
+        await goalStrip.getByRole("button", {name:"重新激活目标", exact:true}).click();
+        await expect(goalStrip).toContainText("进行中的目标");
+        assert.equal(writes.length, beforeGoal + 2);
+        await expect(goalStrip).toContainText("01:01:01");
+        assert(await goalStrip.evaluate(el => el.scrollWidth <= el.clientWidth));
+        await goalStrip.getByRole("button", {name:"暂停目标", exact:true}).click();
+        await expect(goalStrip).toContainText("已暂停的目标");
+        await goalStrip.getByRole("button", {name:"继续目标", exact:true}).click();
+        await expect(goalStrip).toContainText("进行中的目标");
+        await expect(draft).toHaveValue("保留草稿");
+        homeGoal = "complete";
+        goalTask = false;
+        agents[i].announce();
+        await expect(goalStrip).toContainText("已达成目标");
+        await expect(goalStrip.locator(".goalControl")).toHaveCount(0);
+        homeGoal = "";
+        agents[i].announce();
+        await expect(goalStrip).toHaveCount(0);
+        const beforeExecute = executions.length;
+        await draft.fill("独立聊天草稿");
+        proposal = randomUUID();
+        agents[i].announce();
+        const result = page.locator(".planResult");
+        const decision = page.locator(".planDecision");
+        await expect(decision).toContainText("实施此计划？");
+        await expect(result.locator("h1")).toHaveText("移动端布局调整");
+        await result.locator(".planToggle").click();
+        await expect(result.locator(".message")).toBeHidden();
+        await result.getByRole("button", {name:"打开计划"}).click();
+        const reader = page.getByRole("dialog", {name:"计划",exact:true});
+        await expect(reader).toContainText("验证交互");
+        await reader.getByRole("button", {name:"关闭"}).click();
+        await result.locator(".planToggle").click();
+        assert(await result.evaluate(el => el.scrollWidth <= el.clientWidth));
+        assert(await decision.evaluate(el => el.scrollWidth <= el.clientWidth));
+        const download = page.waitForEvent("download");
+        await result.getByRole("button", {name:"下载计划"}).click();
+        assert.equal((await download).suggestedFilename(), "plan.md");
+        const beforeRevise = revisions.length;
+        const revise = decision.getByRole("radio",{name:/不，告诉/});
+        const feedback = decision.getByRole("textbox",{name:"调整意见"});
+        const submitFeedback = decision.getByRole("button",{name:"发送调整意见"});
+        await revise.check();
+        await expect(feedback).toBeFocused();
+        await expect(draft).toBeHidden();
+        await feedback.fill("  ");
+        await expect(submitFeedback).toBeDisabled();
+        await feedback.fill("保留我的调整建议");
+        await decision.getByRole("radio",{name:/是，实施/}).check();
+        await expect(feedback).toBeHidden();
+        await revise.check();
+        await expect(feedback).toHaveValue("保留我的调整建议");
+        await decision.getByRole("button",{name:"关闭", exact:true}).click();
+        await expect(draft).toHaveValue("独立聊天草稿");
+        await page.locator(".planReopen").click();
+        await expect(feedback).toHaveValue("保留我的调整建议");
+        await submitFeedback.click();
+        await expect(decision.getByRole("button", {name:"实施计划",exact:true})).toBeEnabled();
+        assert.deepEqual(revisions.slice(beforeRevise), [{mode:"plan", prompt:"保留我的调整建议", attachments:undefined}]);
+        const planId = proposal;
+        assert.equal(executions.length, beforeExecute);
+        await decision.getByRole("button", {name:"实施计划",exact:true}).click();
+        await expect(decision).toHaveCount(0);
+        await expect(result).toBeVisible();
+        await expect(draft).toHaveValue("独立聊天草稿");
+        await expect(page.locator(".composeMode")).toHaveCount(0);
+        assert.deepEqual(executions.slice(beforeExecute), [{id:planId, planTurn:planId}]);
+        proposal = "";
+        proposalHistory = false;
+        agents[i].announce();
+        await expect(result).toHaveCount(0);
+        await draft.fill("");
+        await add.click();
+        await tools.getByRole("button", {name:"计划模式"}).click();
       } else {
-        await expect(page.getByLabel("会话模式")).toHaveCount(0);
+        await expect(page.locator(".composeMode")).toHaveCount(0);
         await expect(page.getByRole("button", {name:"设置目标"})).toHaveCount(0);
         const syncGoal = async (status: string) => {
           desktopGoal = status;
@@ -652,6 +827,8 @@ try {
         await expect(card.getByRole("button", {name:"允许一次"})).toBeVisible();
         await expect(card.getByRole("button", {name:"拒绝"})).toBeVisible();
         await expect(card.locator("time")).toBeVisible();
+        assert(await card.evaluate(el => el.scrollWidth <= el.clientWidth && el.clientWidth <= innerWidth));
+        await expect(card.locator(".approvalCommand pre")).toHaveText("*** Update File: test.txt");
         activeApproval = undefined;
         agents[i].announce();
         await expect(card).toHaveCount(0);
@@ -664,10 +841,14 @@ try {
         await expect(guide).toHaveCount(0, {timeout:8000});
         await expect(help).toHaveCount(0);
         await syncGoal("active");
-        await page.getByRole("button", { name: "会话目标 · 进行中" }).click();
+        await expect(page.locator("footer .goalStrip")).toContainText("检查桌面目标");
+        await expect(page.locator(".goalControl")).toHaveCount(0);
+        await page.getByRole("button", { name: "会话目标 · 等待启动" }).click();
         const goalDialog = page.getByRole("dialog", {name:"会话目标"});
         await expect(goalDialog).toContainText("检查桌面目标");
         await expect(goalDialog).toContainText("250 / 500");
+        await expect(goalDialog.locator("progress")).toHaveAttribute("value", "250");
+        await expect(goalDialog).toContainText("50%");
         await expect(goalDialog).toContainText("1 分钟 15 秒");
         await expect(goalDialog.getByRole("button")).toHaveCount(1);
         await syncGoal("paused");
@@ -685,6 +866,8 @@ try {
         await draft.fill("保留输入框草稿");
         await expect(prompts.getByText("下一题")).toBeDisabled();
         await prompts.getByText("甲").click();
+        assert(await prompts.evaluate(el => el.scrollWidth <= el.clientWidth && el.clientWidth <= innerWidth));
+        await expect(prompts.locator(".questionOption:has(input:checked)")).toHaveText("甲");
         await prompts.getByText("下一题").click();
         await expect(prompts.locator("legend")).toContainText("第二题");
         await prompts.locator("textarea").fill("我的回答");
@@ -710,10 +893,11 @@ try {
         await expect(prompts.getByRole("radio")).toHaveCount(3);
         promptsFinished = true;
         await syncGoal("");
-        await expect(prompts).toContainText("本轮已结束");
+        await expect(prompts).toContainText("开启新一轮对话");
+        await expect(prompts.locator(".desktopQuestionList")).toBeVisible();
+        await prompts.locator("summary").click();
         await expect(prompts.locator(".desktopQuestionList")).toBeHidden();
         await prompts.locator("summary").click();
-        await expect(prompts).toContainText("开启新一轮对话");
         await prompts.getByText("乙").click();
         await prompts.getByRole("button", {name:"发送回答"}).click();
         await expect(prompts).toContainText("回答已发送到会话");
@@ -722,15 +906,40 @@ try {
         promptsFinished = false;
         promptCount = 0;
         await syncGoal("");
-        // A send can still have the previous refresh in flight. Allow two polling cycles.
-        await expect(prompts).toHaveCount(0, {timeout: 10000});
+        await expect(prompts).toHaveCount(0);
+        const token = planToken = randomUUID();
+        const beforePlan = planReplies.length;
+        await syncGoal("");
+        const plan = page.locator(".planQuestions");
+        await expect(plan.locator("legend")).toContainText("1 / 2");
+        await expect(plan.locator("fieldset")).toHaveCount(1);
+        await expect(plan).not.toContainText("补充说明");
+        await expect(page.locator(".codexAttentionNotice")).toHaveCount(0);
+        await expect(plan.getByText("下一题")).toBeDisabled();
+        await plan.getByRole("radio", {name:/紧凑 适合小屏/}).check();
+        await plan.getByText("下一题").click();
+        await expect(plan.locator("legend")).toContainText("2 / 2");
+        await expect(plan.getByText("提交回答")).toBeDisabled();
+        await plan.getByRole("textbox").fill("保留备注");
+        await plan.getByText("上一题").click();
+        await expect(plan.getByRole("radio", {name:/紧凑/})).toBeChecked();
+        await plan.getByRole("radio", {name:/全屏/}).check();
+        await plan.getByText("下一题").click();
+        await expect(plan.getByRole("textbox")).toHaveValue("保留备注");
+        await expect(plan).toContainText("已答 2/2");
+        assert.equal(planReplies.length, beforePlan);
+        assert(await plan.evaluate(el => el.scrollWidth <= el.clientWidth && el.clientWidth <= innerWidth));
+        await plan.getByText("提交回答").click();
+        await expect(plan).toHaveCount(0);
+        assert.deepEqual(planReplies.slice(beforePlan), [{token, answers:{view:"全屏", note:"保留备注"}}]);
+        await expect(draft).toHaveValue("保留输入框草稿");
       }
       await draft.fill(name + "草稿");
       if (!page.url().includes(ids[i])) throw Error("设备地址不正确");
     }
     await select("家用电脑");
     await expect(draft).toHaveValue("家用电脑草稿");
-    await expect(page.getByLabel("会话模式")).toHaveValue("plan");
+    await expect(page.locator(".composeMode")).toHaveText("计划模式");
     await expect(page.locator(".chatTitle")).toHaveText("家用电脑会话");
     if (width === 390) {
       const before = page.url();
@@ -1155,14 +1364,14 @@ try {
       await expect(shareDialog.getByLabel("共享项目")).toHaveCount(0);
       await shareDialog.getByLabel("接收者账号").fill(shareRecipient.name);
       await expect(shareDialog.getByRole("note")).toContainText("此 Codex 的所有会话");
-      await shareDialog.getByRole("button", { name: "共享某个 Codex", exact: true }).click();
-      await expect(shareDialog.getByText("已共享此 Codex")).toBeVisible();
+      await shareDialog.getByRole("button", { name: "共享整个 Codex 工作台" }).click();
+      await expect(shareDialog.getByText("已授予完整工作台权限")).toBeVisible();
       await shareDialog.getByRole("button", { name: "关闭", exact: true }).click();
       const sessionGrant = store.share(owner.id, ids[0], threadId, shareRecipient, "独立共享会话", "operate");
       await menu.getByRole("button", { name: "我共享的", exact: true }).click();
       const outgoing = page.getByRole("region", { name: "我共享的" });
       await expect(outgoing.getByRole("heading", { name: "家用电脑", exact: true })).toBeVisible();
-      await expect(outgoing.getByText("此 Codex 的完整权限", { exact: true })).toBeVisible();
+      await expect(outgoing.getByText("完整工作台权限", { exact: true })).toBeVisible();
       await outgoing.getByRole("button", { name: "管理授权", exact: true }).click();
       await expect(shareDialog.getByText(shareRecipient.name, { exact: true })).toBeVisible();
       await shareDialog.getByRole("button", { name: "关闭", exact: true }).click();
@@ -1191,7 +1400,7 @@ try {
         await expect(visitor.getByRole("button", { name: "新建会话", exact: true })).toBeVisible();
         const composer = visitor.getByPlaceholder("给 Codex 发送消息…");
         const before = writes.length;
-        await composer.fill("从共享的 Codex 发送");
+        await composer.fill("从共享工作台发送");
         await visitor.getByRole("button", { name: "发送消息", exact: true }).click();
         await expect.poll(() => writes.length).toBe(before + 1);
         homeFlags = ["executing"];
@@ -1252,8 +1461,21 @@ try {
         homeFlags = [];
         await expect(visitor.getByText("Codex 正在等待回答", { exact: true })).toHaveCount(0);
         await expect(visitor.locator(".questionReplies dd")).toHaveText(replies.map(row=>row.answer));
+        const sharedDownload = visitor.getByRole("link", { name: "下载 index.html" });
+        await expect(sharedDownload).toHaveAttribute("download", htmlFile.name);
+        const [sharedResult] = await Promise.all([visitor.waitForEvent("download", { timeout: 8000 }), sharedDownload.click()]);
+        assert.equal(sharedResult.suggestedFilename(), htmlFile.name);
+        assert.equal(await readFile(await sharedResult.path(), "utf8"), "<h1>shared</h1>");
         const sharedInput = visitor.getByRole("textbox", { name: "协作消息" });
         const sharedSend = visitor.getByRole("button", { name: "发送消息", exact: true });
+        await expect(visitor.getByRole("button",{name:"会话操作"})).toHaveCount(0);
+        await expect(visitor.getByRole("button",{name:"选择模型与推理强度"})).toBeVisible();
+        await visitor.getByRole("button",{name:"添加附件或选择模式"}).click();
+        const visitorTools = visitor.getByRole("group",{name:"消息工具"});
+        await expect(visitorTools.getByRole("button")).toHaveText(["附件","计划模式","目标模式"]);
+        await visitorTools.getByRole("button",{name:"计划模式"}).click();
+        await expect(visitor.locator(".composeMode")).toHaveText("计划模式");
+        await visitor.getByRole("button",{name:"关闭计划模式"}).click();
         homeFlags = ["executing"];
         await sharedInput.fill("从单条共享会话发送");
         await expect(sharedInput).toHaveAttribute("placeholder", "可以先写草稿…", { timeout: 8000 });
@@ -1283,7 +1505,7 @@ try {
         await visitor.setViewportSize({width:1280,height:720});
         await pasteScreenshot(visitor.getByRole("textbox", { name: "协作消息" }));
         await expect(visitor.getByLabel("移除 image.png")).toBeVisible();
-        await expect(visitor.locator(".sharedComposer .draftImage img")).toBeVisible();
+        await expect(visitor.locator(".composer .draftImage img")).toBeVisible();
         await visitor.getByRole("button", {name:"查看原图 image.png"}).click();
         await expect(visitor.locator(".originalViewer img")).toHaveJSProperty("naturalWidth", 480);
         await visitor.locator(".originalViewer").getByRole("button", {name:"关闭"}).click();
@@ -1307,13 +1529,23 @@ try {
         homeFlags = [];
         supportsAppend = false;
         agents[0].announce();
+        await categories.getByRole("button", { name:"会话", exact:true }).click();
+        const permission = outgoing.getByRole("combobox", {name:shareRecipient.name + " 的权限"});
+        await permission.selectOption("read");
+        await expect(visitor.locator(".topActions")).toContainText("只读",{timeout:9000});
+        await expect(sharedInput).toHaveCount(0);
+        await expect(visitor.locator(".questionReplies dd")).toHaveText(replies.map(row=>row.answer));
+        page.once("dialog", dialog => dialog.accept());
+        await permission.selectOption("operate");
+        await expect(sharedInput).toHaveValue("下一条草稿",{timeout:9000});
+        await outgoing.getByRole("button", { name: "取消共享给 " + shareRecipient.name }).click();
+        await page.getByRole("dialog", { name: "取消共享" }).getByRole("button", { name: "确认取消" }).click();
+        await expect(visitor.getByText("共享已取消或不存在。",{exact:true})).toBeVisible({timeout:9000});
+        await expect(sharedInput).toHaveCount(0);
+        await expect(visitor.locator(".questionReplies")).toHaveCount(0);
       } finally {
         await visitor.close();
       }
-      await categories.getByRole("button", { name: "会话", exact: true }).click();
-      await expect(outgoing.getByRole("heading", { name: "独立共享会话" })).toBeVisible();
-      await outgoing.getByRole("button", { name: "取消共享给 " + shareRecipient.name }).click();
-      await page.getByRole("dialog", { name: "取消共享" }).getByRole("button", { name: "确认取消" }).click();
       await expect(outgoing.getByText("还没有共享过会话", { exact: true })).toBeVisible();
       await select("家用电脑");
     }
@@ -1470,7 +1702,7 @@ try {
     await expect(first.locator("a[download]")).toHaveCount(3);
     await expect(first).not.toContainText(packageFile.name);
     const base = "/api/devices/" + ids[0] + "/tools/codex/files/";
-    const picture = first.getByRole("img", {name:"界面截图"});
+    const picture = first.getByRole("img", {name:"转盘截图"});
     const previewUrl = "/api/devices/" + ids[0] + "/tools/codex/previews/" + sampleImage.id;
     await expect(picture).toHaveAttribute("src", previewUrl);
     await picture.scrollIntoViewIfNeeded();

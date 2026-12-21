@@ -27,11 +27,16 @@ export function connectDevice(
   config: ConnectionConfig,
   tools: Record<string, LocalTool>,
   report?: (message: string) => void,
+  currentVersion = clientVersion,
+  onReconnect?: () => void,
 ) {
   if (!idPattern.test(config.id) || !/^[0-9a-f]{64}$/.test(config.token))
     throw Error("Codex 凭据无效");
   const origin = gatewayOrigin(config.origin);
   const url = origin.replace(/^http/, "ws") + "/connect";
+  let version = currentVersion;
+  let connectedBefore = false;
+  let inflight = 0;
   let socket: WebSocket | undefined, retry: NodeJS.Timeout | undefined;
   let stopped = false,
     delay = 800;
@@ -45,6 +50,7 @@ export function connectDevice(
     if (socket?.readyState === WebSocket.OPEN)
       send(socket, {
         type: "state",
+        clientVersion: version,
         tools: Object.fromEntries(
           Object.entries(tools).map(([k, v]) => [k, v.status()]),
         ),
@@ -55,7 +61,7 @@ export function connectDevice(
     const ws = new WebSocket(url, {
       ...wsOptions,
       handshakeTimeout: 10_000,
-      headers: { authorization: "Bearer " + config.token, "x-aihub-client-version": clientVersion, "x-aihub-client-platform": "win32" },
+      headers: { authorization: "Bearer " + config.token, "x-aihub-client-version": version, "x-aihub-client-platform": "win32" },
     });
     socket = ws;
     let dialError = "";
@@ -77,6 +83,7 @@ export function connectDevice(
         () => calls.delete(start.id),
       );
       calls.set(start.id, transfer);
+      inflight++;
       try {
         let response: Response;
         try {
@@ -104,6 +111,7 @@ export function connectDevice(
       } catch {
         transfer.abort(new Error("本机请求中断"));
       } finally {
+        inflight--;
         transfer.done();
         calls.delete(start.id);
       }
@@ -114,6 +122,8 @@ export function connectDevice(
       connectionError = "";
       status("聚合服务已连接，可在网页查看本智能体。");
       announce();
+      if (connectedBefore) onReconnect?.();
+      connectedBefore = true;
       watchdog = setTimeout(() => ws.terminate(), 45_000);
     });
     ws.on("ping", () => watchdog?.refresh());
@@ -162,6 +172,11 @@ export function connectDevice(
   dial();
   return {
     announce,
+    idle: () => inflight === 0,
+    reportVersion(next: string) {
+      version = next;
+      announce();
+    },
     connectionStatus: () => ({ connected: socket?.readyState === WebSocket.OPEN, message: lastMessage,
       connectionError, connectionStopped: stopped }),
     close() {

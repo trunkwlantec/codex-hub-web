@@ -176,7 +176,8 @@ try {
     }
     fixture = "ask";
     if (page) {
-      await page.getByLabel("会话模式").selectOption("plan");
+      await page.getByRole("button", {name:"添加附件或选择模式"}).click();
+      await page.getByRole("group", {name:"消息工具"}).getByRole("button", {name:"计划模式"}).click();
       await page.getByLabel("消息", {exact:true}).fill("Plan a local check. Ask which output to use.");
       await page.getByRole("button", {name:"发送消息", exact:true}).click();
     } else await write("send", { mode: "plan", prompt: "Plan a local check. Ask which output to use." });
@@ -195,13 +196,19 @@ try {
     }, "confirmed plan document", 20000);
     fixture = "execute";
     const execute = { id: planTurn, action: "executePlan", threadId: thread, planTurn };
-    if (page) await page.getByRole("button", {name:"按计划执行"}).click();
+    if (page) await page.getByRole("button", {name:"实施计划",exact:true}).click();
     else await api("actions", execute);
     await waitFor(async () => (await read()).mode === "default", "execution acknowledged");
     await api("actions", execute);
     await waitFor(async () => (await read()).mode === "default" && executions === 1, "one execution in default mode");
     const goal = "Verify the package and report completion";
-    if (page) {
+    if (page && health.tools.includes("web_goal_mode")) {
+      await page.getByRole("button", {name:"添加附件或选择模式"}).click();
+      await page.getByRole("group", {name:"消息工具"}).getByRole("button", {name:"目标模式"}).click();
+      await page.getByLabel("消息", {exact:true}).fill(goal);
+      await page.getByRole("button", {name:"发送消息",exact:true}).click();
+      await waitFor(async () => (await read()).goal?.objective === goal, "goal created");
+    } else if (page) {
       await page.getByRole("button", {name:"设置目标"}).click();
       await page.getByLabel("目标", {exact:true}).fill(goal);
       await page.getByLabel("Token 预算（可选）").fill("50000");

@@ -5,8 +5,8 @@ import { Monitor, Plus, Share2 } from "lucide-react";
 import { fullAgentScope, shareRoleLabel, wholeAgentScope, type ShareRole } from "../shared/collaboration";
 import { api } from "./api";
 import { Modal } from "./Modal";
-import { SharedComposer } from "./SharedComposer";
-import { SharedCodexConversation } from "./SharedCodex";
+import { SharedProjectStart } from "./SharedComposer";
+import { SharedCodexConversation } from "./SharedInbox";
 import { toolLabels, type ToolId } from "../shared/tools";
 
 type Project = { id: string; label: string };
@@ -45,7 +45,7 @@ export function ManageAgentShare({ device, name, tool, close }: { device: string
     await run(async () => {
       await api(path + queryTool, { username: username.trim(), access: "workbench" });
       setData(await api(path + queryTool));
-      setUsername(""); setMessage(tr("已共享此 Codex"));
+      setUsername(""); setMessage(tr("已授予完整工作台权限"));
     });
   }
   return <Modal title={tr("共享 Codex")} className="portalModal agentShareDialog" close={() => { if (!busy) close(); }}>
@@ -57,11 +57,11 @@ export function ManageAgentShare({ device, name, tool, close }: { device: string
     {data &&
       <form className="portalForm" onSubmit={grant}>
         <label>{tr("接收者账号")}<input value={username} onChange={e => setUsername(e.target.value)} maxLength={48} disabled={busy} required /></label>
-        <button className="portalButton" disabled={busy || !username.trim()}>{tr("共享某个 Codex")}</button>
+        <button className="portalButton" disabled={busy || !username.trim()}>{tr("共享整个 Codex 工作台")}</button>
       </form>}
     <h3>{tr("已授权的接收者")}</h3>
     {data?.grants.length ? <ul className="codexShareRows">{data.grants.map(row => <li key={row.id}>
-      <div><strong>{row.name}</strong><small>{row.project === fullAgentScope ? tr("此 Codex 的完整权限") : tr("旧共享 · ") + row.label + " · " + tr(shareRoleLabel[row.role])}</small></div>
+      <div><strong>{row.name}</strong><small>{row.project === fullAgentScope ? tr("完整工作台权限") : tr("旧共享 · ") + row.label + " · " + tr(shareRoleLabel[row.role])}</small></div>
       <div className="codexShareRowActions">
         {row.project !== fullAgentScope && <button type="button" disabled={busy} onClick={() => setUsername(row.name)}>{tr("重新授权")}</button>}
         <button type="button" disabled={busy} onClick={() => setPending(row)}>{tr("取消共享")}</button>
@@ -134,8 +134,8 @@ export function SharedAgentPanel({ account, grants, grantId, thread, select }: {
             {projects.map(row => <option key={row.id} value={row.id}>{row.label}</option>)}
           </select></label>}
       </div>}
-      {(!whole || projects?.some(row => row.id === project)) && <SharedComposer key={base} base={base} account={account}
-        project={whole ? project : undefined} create onSent={id => select(grant.id, id)} />}
+      {(!whole || projects?.some(row => row.id === project)) && <SharedProjectStart key={base} base={base} account={account}
+        project={whole ? project : undefined} onSent={id => select(grant.id, id)} />}
     </>}
     {whole && <div className="agentSharedProject">
       <button className="plainButton" type="button" aria-pressed={!archived} onClick={() => setArchived(false)}>{tr("会话")}</button>

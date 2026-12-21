@@ -1,5 +1,7 @@
 import { clientVersion } from "../shared/client-packages.ts";
-import { spawn, type ChildProcessByStdio } from "node:child_process";
+import type { SharedServer } from "./shared-server.ts";
+import type { EventEmitter } from "node:events";
+import { spawn } from "node:child_process";
 import type { Readable, Writable } from "node:stream";
 import { createInterface } from "node:readline";
 import { randomUUID } from "node:crypto";
@@ -8,14 +10,31 @@ import type { ApprovalDecision, CodexApproval } from "../shared/codex-approval.t
 import { approvalDetails, approvalItemPreview } from "./approval.ts";
 import { turnErrorKind } from "./turn-error.ts";
 type Row = Record<string, any>;
-type Child = ChildProcessByStdio<Writable, Readable, null>;
+type Child = EventEmitter & { stdin: Writable; stdout: Readable; kill(): void };
 const problem = (message: string, statusCode: number) =>
   Object.assign(new Error(message), { statusCode });
 export class AppServer {
   private env?: NodeJS.ProcessEnv;
   private historyOnly: boolean;
   private interactiveApprovals: boolean;
-  constructor(env?: NodeJS.ProcessEnv, historyOnly = false, interactiveApprovals = false) {
+  private shared?: SharedServer;
+  private joining = new Map<string, Promise<void>>();
+  // App Server replays pending requests to late subscribers. Join only a
+  // thread the shared process reports active, never load idle history here.
+  async joinActive(thread: Row) {
+    if (!this.shared || thread?.status?.type !== "active" || !thread.id) return;
+    const threadId = thread.id;
+    if (this.questions(threadId).length || this.approvalsFor(threadId).length) return;
+    let job = this.joining.get(threadId);
+    if (!job) {
+      job = this.call("thread/resume", { threadId, excludeTurns: true })
+        .then(() => {}, () => { if (this.joining.get(threadId) === job) this.joining.delete(threadId); });
+      this.joining.set(threadId, job);
+    }
+    await job;
+  }
+  constructor(env?: NodeJS.ProcessEnv, historyOnly = false, interactiveApprovals = false, shared?: SharedServer) {
+    this.shared = shared;
     this.env = env;
     this.historyOnly = historyOnly;
     this.interactiveApprovals = interactiveApprovals;
@@ -63,7 +82,8 @@ export class AppServer {
     const child = this.child;
     if (!child || this.closed || !match || match[1].view.submitted) throw problem("该审批已提交或失效，请刷新会话", 409);
     const [rpcId, entry] = match;
-    if ((decision !== "accept" || !entry.view.canAllow) && (decision !== "decline" || !entry.view.canDeny))
+    if ((decision !== "accept" || !entry.view.canAllow) && (decision !== "decline" || !entry.view.canDeny) &&
+        (decision !== "cancel" || !entry.view.canCancel))
       throw problem("该审批不支持此选项", 400);
     entry.view.submitted = true;
     this.onChange?.();
@@ -99,7 +119,7 @@ export class AppServer {
     const details = approvalDetails(method, params, this.previews.get(JSON.stringify([threadId, turnId, itemId]))?.data);
     if (!details) return false;
     const previous = this.approvals.get(rpcId);
-    if (previous?.view.submitted) return true;
+    if (previous?.view.submitted || (previous && this.shared)) return true;
     if (!previous && this.approvals.size >= 64) return false;
     this.approvals.set(rpcId, { threadId, turnId, itemId, view: { ...details, token: randomUUID(), submitted: false } });
     this.onChange?.();
@@ -176,7 +196,7 @@ export class AppServer {
     });
   }
   private async open() {
-    const child = spawn(
+    const child: Child = this.shared ? await this.shared.open() : spawn(
       process.env.CODEX_BIN ||
         (process.platform === "win32" ? "codex.exe" : "codex"),
       ["app-server", "--listen", "stdio://"],
@@ -186,11 +206,13 @@ export class AppServer {
         env: this.env,
       },
     );
+    if (this.closed) { child.kill(); throw problem("Codex 接入端已停止", 503); }
     this.child = child;
     const failed = () => {
       if (this.child !== child) return;
       this.child = undefined;
       this.ready = false;
+      this.joining.clear();
       this.inputs.clear();
       const hadApprovals = this.approvals.size > 0;
       this.approvals.clear();
@@ -215,6 +237,12 @@ export class AppServer {
         return;
       }
       if (msg.id === undefined) {
+        if (this.shared && msg.params?.threadId) {
+          if (msg.method === "turn/started") this.joining.set(msg.params.threadId, Promise.resolve());
+          if (msg.method === "turn/completed" || msg.method === "thread/closed" ||
+              (msg.method === "thread/status/changed" && msg.params.status?.type !== "active"))
+            this.joining.delete(msg.params.threadId);
+        }
         const issueChanged = this.updateTurnIssue(msg.method, msg.params ?? {});
         this.approvalEvent(msg.method, msg.params ?? {});
         if (msg.method === "serverRequest/resolved" || msg.method === "turn/completed") {
@@ -241,12 +269,15 @@ export class AppServer {
       if (msg.method) {
         if (this.queueApproval(msg.id, msg.method, msg.params ?? {})) return;
         if (msg.method === "item/tool/requestUserInput" && Array.isArray(msg.params?.questions) && msg.params.questions.length) {
+          if ([...this.inputs.values()].some(x => x.rpcId === msg.id)) return;
           const token = randomUUID();
           const { threadId, turnId, questions } = msg.params;
           this.inputs.set(token, { rpcId: msg.id, input: { token, threadId, turnId, questions } });
           this.onChange?.();
           return;
         }
+        // An unsupported RPC may belong to Desktop. Do not race its response.
+        if (this.shared?.attached) return;
         // Workers without an approval surface preserve their restrictive behavior.
         const decline = [
           "item/commandExecution/requestApproval",
@@ -285,6 +316,7 @@ export class AppServer {
         this.request("collaborationMode/list", {}).catch(() => ({} as Row)),
         this.goalFeatureEnabled().catch(() => false),
       ]);
+      if (this.child !== child) throw problem("Codex 连接已断开", 503);
       this.modes = { plan: presets.data?.some((p: Row) => p.mode === "plan") === true, goals };
       this.ready = true;
     } catch (error) {

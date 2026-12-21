@@ -76,12 +76,23 @@ function Check-RowLayout($row) {
     if (!(Field $row 'logo').Image -or !$primary.Visible -or $primary.Height -lt 33 -or $primary.Width -lt 180 -or
         $primary.Right -gt $primary.Parent.Width -or $primary.Bottom -gt $primary.Parent.Height -or
         ($rebind.Visible -and $rebind.Right -gt $primary.Left) -or $form.ClientSize.Height -lt $form.ClientSize.Width * 0.60) {
-        throw 'Missing, clipped or overlapping Codex controls'
+        throw "Invalid controls. Primary $($primary.Bounds) visible=$($primary.Visible) parent=$($primary.Parent.Size) rebind=$($rebind.Bounds) form=$($form.ClientSize)"
     }
 }
 function Test-Connector {
     try {
-        $form = [Activator]::CreateInstance($asm.GetType('AiHub.Connector'),$true)
+        $session = @{Open=$true; Launches=0; Valid=$false}
+        $isOpen = [Func[bool]]{ return $session.Open }
+        $launch = [Action[Diagnostics.ProcessStartInfo]]{
+            param($info)
+            $session.Launches++
+            $session.Valid = ($info.EnvironmentVariables['CODEX_APP_SERVER_WS_URL'] -cmatch '^ws://127\.0\.0\.1:32123/[a-f0-9]{64}$' -and
+                [IO.Path]::GetFileName($info.FileName) -eq 'ChatGPT.exe' -and !$info.UseShellExecute)
+            $session.Open = $true
+        }
+        $confirm = [Func[bool]]{ return $true }
+        $ctor = $asm.GetType('AiHub.Connector').GetConstructor($flags,$null,[type[]]@($isOpen.GetType(),$launch.GetType(),$confirm.GetType()),$null)
+        $form = $ctor.Invoke([object[]]@($isOpen,$launch,$confirm))
         $form.ShowInTaskbar = $false
         $form.Opacity = 0
         $form.Show()
@@ -93,7 +104,19 @@ function Test-Connector {
         $version = (Get-Content -LiteralPath (Join-Path $app 'package.json') -Raw | ConvertFrom-Json).version
         if (!$form.Text.StartsWith("Codex Hub Client v$version · ") -or !$form.Text.Contains([Environment]::MachineName)) { throw 'Version or hostname missing' }
         Check-RowLayout $row
+        $logControl = Field $form 'logsButton'
+        if ($form.ClientSize.Height -ge 375 -and $form.PointToClient($logControl.PointToScreen([Drawing.Point]::Empty)).Y + $logControl.Height -gt $form.ClientSize.Height) {
+            throw 'Log button clipped in the main window'
+        }
         Save-Preview $form $Preview
+        $mode = Field $form 'sharedLabel'
+        $desktop = Field $form 'desktopButton'
+        if ($mode.Text -ne '共用 App Server' -or $desktop.Enabled -or
+            $form.Controls.Find('sharedMode',$true).Length -or $form.Controls.Find('webApprovals',$true).Length -or
+            $mode.Right -gt $desktop.Left -or $desktop.Right -gt $desktop.Parent.Width) {
+            throw 'Unexpected mode controls or invalid layout'
+        }
+        $session.Open = $false
 
         Await-Ui { $codexRow.Installation.Text -eq '已安装' }
         $detect = Field $form 'detect'
@@ -152,10 +175,30 @@ function Test-Connector {
             $input.Text = 'fixture'
             $dialog.AcceptButton.PerformClick()
         }
+        $delayed = Join-Path $app 'not-ready'
+        [IO.File]::WriteAllText($delayed,'wait')
         $codexRow.Primary.PerformClick()
         Complete-Dialog $bind
+        Await-Ui { (Test-Path (Join-Path $app 'codex.pid')) -and $codexRow.Primary.Enabled }
+        Await-Ui { $codexRow.Badge.Text -eq '连接中' -and (Field $row 'Detail').Text -eq '正在连接本机 App Server。' }
+        if ($session.Launches) { throw 'Desktop launched before local readiness' }
+        Remove-Item -LiteralPath $delayed
         Await-Ui { $codexRow.Badge.Text -eq '在线' -and $codexRow.Primary.Text -eq '停止连接' -and $codexRow.Rebind.Visible }
+        if ($session.Launches -ne 1 -or !$session.Valid) { throw 'Desktop did not receive a shared connection' }
+        $attached = Join-Path $app 'attached'
+        [IO.File]::WriteAllText($attached,'yes')
+        Await-Ui { $desktop.Text -eq '桌面已接入' }
+        if ($desktop.Enabled) { throw 'Attached desktop can be duplicated' }
+        Write-Output 'PASS delayed startup, automatic Desktop launch and attachment'
         $workerId = [int](Get-Content -LiteralPath (Join-Path $app 'codex.pid'))
+        $checkUpdate = $form.Controls.Find('checkUpdate',$true)[0]
+        $updateLabel = Field $form 'updateLabel'
+        Await-Ui { $checkUpdate.Enabled -and $updateLabel.Text -match 'v90\.0\.1' }
+        $checkUpdate.PerformClick()
+        Await-Ui { $updateLabel.Text -match 'v90\.0\.2' -and $checkUpdate.Enabled }
+        if ($updateLabel.Right -gt $checkUpdate.Left -or $checkUpdate.Right -gt $checkUpdate.Parent.Width -or
+            $workerId -ne [int](Get-Content -LiteralPath (Join-Path $app 'codex.pid'))) { throw 'Update layout or worker changed unexpectedly' }
+        Write-Output 'PASS manual update button and live module version'
         Check-RowLayout $row
         if ($Preview) { Save-Preview $form ([IO.Path]::ChangeExtension($Preview,'.online.png')) }
 
@@ -175,6 +218,14 @@ function Test-Connector {
         if (@($form.OwnedForms | Where-Object Visible).Count) { throw 'A recoverable connection failure opened a dialog' }
         Remove-Item -LiteralPath $relayFault
         Await-Ui { $codexRow.Badge.Text -eq '在线' }
+        if ($session.Launches -ne 1) { throw 'Reconnect launched a duplicate desktop' }
+        $session.Open = $false
+        Remove-Item -LiteralPath $attached
+        Await-Ui { $desktop.Enabled }
+        if ($session.Launches -ne 1) { throw 'User-closed desktop reopened unexpectedly' }
+        $desktop.PerformClick()
+        if ($session.Launches -ne 2) { throw 'Manual reopen failed' }
+        $session.Open = $false
         (Field $form 'logsButton').PerformClick()
         $logsDialog = @($form.OwnedForms | Where-Object Text -eq '运行日志')[0]
         $logView = $logsDialog.Controls.Find('runtimeLogView',$true)[0]
@@ -200,6 +251,17 @@ function Test-Connector {
         if ($codexRow.Badge.Text -ne '已停止' -or $codexRow.Primary.Text -ne '开始连接') { throw 'Codex did not stop' }
         if ($Preview) { Save-Preview $form ([IO.Path]::ChangeExtension($Preview,'.stopped.png')) }
 
+        $session.Open = $true
+        $wait = Watch-Dialog '请先退出 Codex 桌面版' {
+            param($dialog)
+            $dialog.CancelButton.PerformClick()
+        }
+        $codexRow.Primary.PerformClick()
+        Complete-Dialog $wait
+        if (!$session.Open -or (Field $row 'Worker') -or $session.Launches -ne 2) { throw 'Cancelling must leave Desktop untouched' }
+        $session.Open = $false
+        Write-Output 'Verified shared App Server and cancel before reconnect'
+
         $err = Watch-Dialog 'Codex · 接入错误' {
             param($dialog)
             $details = $dialog.Controls.Find('errorDetails',$true)[0].Text
@@ -218,9 +280,18 @@ function Test-Connector {
         $cancel = Watch-Dialog '重新绑定' { param($dialog) $dialog.Close() }
         $codexRow.Rebind.PerformClick()
         Complete-Dialog $cancel
+        $session.Open = $true
+        $wait = Watch-Dialog '请先退出 Codex 桌面版' {
+            param($dialog)
+            if ((Field $row 'Worker') -or $session.Launches -ne 2) { throw 'Worker started before desktop exit' }
+            $session.Open = $false
+        }
         $codexRow.Primary.PerformClick()
+        Complete-Dialog $wait
         Await-Ui { $codexRow.Badge.Text -eq '在线' }
         $workerId = [int](Get-Content -LiteralPath (Join-Path $app 'codex.pid'))
+        if ($session.Launches -ne 3 -or !$session.Valid) { throw 'No automatic launch on a new connection' }
+        Write-Output 'PASS wait for desktop exit, automatic continuation, reconnect and manual reopen'
         $journal = Field $form 'runtimeLog'
         $append = $journal.GetType().GetMethod('Append',$flags)
         $rowsToAdd = (1..10012 | ForEach-Object { 'retention-' + $_ }) -join "`n"
@@ -318,13 +389,14 @@ if (!(Test-Path -LiteralPath $binding) -or $data.rebind) {
     if ($data.code -ne 'fixture') { exit 1 }
     Set-Content -LiteralPath $binding -Value '{"origin":"https://example.test"}'
 }
-@{ node=(Get-Command node.exe).Source; binary=$null } | ConvertTo-Json -Compress
+@{ node=(Get-Command node.exe).Source; binary=(Join-Path $PSScriptRoot "../resources/codex.exe") } | ConvertTo-Json -Compress
 '@
     New-Item -ItemType Directory -Path (Join-Path $app 'bridge') | Out-Null
     Set-Content -Encoding ascii -LiteralPath (Join-Path $app 'bridge/main.ts') -Value @'
 import fs from 'node:fs';
 const tool = process.env.AIHUB_WINDOWS_TOOL;
-if (process.env.CODEX_WEB_BACKEND !== 'desktop') throw Error('Expected desktop');
+if (process.env.CODEX_WEB_BACKEND !== 'shared' || !process.env.CODEX_HUB_DESKTOP_KEY) throw Error('Expected shared App Server');
+console.log('@hub-desktop-port=32123');
 if (fs.existsSync('fail-'+tool)) {
   console.log('worker startup trace');
   console.error('worker startup failure');
@@ -334,11 +406,14 @@ const status = process.env.CODEX_WEB_DATA + '/' + '.' + '/client-status.json';
 fs.writeFileSync(tool + '.pid', String(process.pid));
 console.log('fixture stdout '+tool);
 console.error('fixture stderr '+tool);
+let updated = false;
+process.stdin.on('data', line => { if (String(line).trim() === 'check-update') updated = true; });
 function pulse() {
   const fault = fs.existsSync('relay-error-'+tool);
   const stopped = fs.existsSync('relay-stop-'+tool);
   try {
-    fs.writeFileSync(status+'.tmp', JSON.stringify({connected:!fault&&!stopped, [tool]:true, pid:process.pid,
+    fs.writeFileSync(status+'.tmp', JSON.stringify({connected:!fault&&!stopped, [tool]:!fs.existsSync('not-ready'), desktopAttached:fs.existsSync('attached'), pid:process.pid,
+      updateState:updated?'updated':'current', businessVersion:updated?'90.0.2':'90.0.1',
       message:stopped?'fixture refused':fault?'fixture reconnecting':'',
       connectionError:stopped?'fixture HTTP 403':fault?'fixture TLS failure':'', connectionStopped:stopped}));
     fs.renameSync(status+'.tmp',status);

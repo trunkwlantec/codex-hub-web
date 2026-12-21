@@ -131,6 +131,7 @@ namespace AiHub {
         Process process;
         readonly StringBuilder diagnostics = new StringBuilder();
         internal int Id { get { return process.Id; } }
+        internal void CheckUpdate() { process.StandardInput.WriteLine("check-update"); }
         internal bool HasExited { get { return process.HasExited; } }
         internal readonly DateTime Started = DateTime.UtcNow;
         [StructLayout(LayoutKind.Sequential)]
@@ -152,7 +153,11 @@ namespace AiHub {
         [DllImport("kernel32.dll")] static extern bool SetInformationJobObject(IntPtr job, int kind, ref ExtendedLimits limits, uint size);
         [DllImport("kernel32.dll")] static extern bool AssignProcessToJobObject(IntPtr job, IntPtr process);
         [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr handle);
-        internal Worker(string node, string tool, string title, string dataRoot, string binary, RuntimeLog log) {
+        internal volatile int DesktopPort;
+        internal readonly string DesktopKey, DesktopExe;
+        internal bool AutoLaunchPending = true;
+        internal DateTime LaunchTime = DateTime.MinValue;
+        internal Worker(string node, string tool, string title, string dataRoot, string binary, RuntimeLog log, bool shared) {
             job = CreateJobObject(IntPtr.Zero, null);
             try {
                 var limits = new ExtendedLimits();
@@ -165,9 +170,13 @@ namespace AiHub {
                 info.UseShellExecute = false;
                 info.CreateNoWindow = true;
                 info.RedirectStandardOutput = info.RedirectStandardError = true;
+                info.RedirectStandardInput = true;
                 info.StandardOutputEncoding = info.StandardErrorEncoding = Encoding.UTF8;
                 info.EnvironmentVariables["CODEX_WEB_DATA"] = dataRoot;
-                info.EnvironmentVariables["CODEX_WEB_BACKEND"] = "desktop";
+                info.EnvironmentVariables["CODEX_WEB_BACKEND"] = shared ? "shared" : "desktop";
+                DesktopKey = Guid.NewGuid().ToString("N") + Guid.NewGuid().ToString("N");
+                DesktopExe = Path.Combine(Path.GetDirectoryName(Path.GetDirectoryName(binary)), "ChatGPT.exe");
+                if (shared) info.EnvironmentVariables["CODEX_HUB_DESKTOP_KEY"] = DesktopKey;
                 info.EnvironmentVariables["AIHUB_WINDOWS_TOOL"] = tool;
                 if (!String.IsNullOrEmpty(binary)) info.EnvironmentVariables["CODEX_BIN"] = binary;
                 process = Process.Start(info);
@@ -176,6 +185,13 @@ namespace AiHub {
                     throw new Exception(Language.T("无法让接入进程随窗口退出。"));
                 }
                 process.OutputDataReceived += delegate(object sender, DataReceivedEventArgs args) {
+                    const string marker = "@hub-desktop-port=";
+                    if (args.Data != null && args.Data.StartsWith(marker, StringComparison.Ordinal)) {
+                        int port;
+                        if (Int32.TryParse(args.Data.Substring(marker.Length),out port) && port > 0 && port <= 65535)
+                            DesktopPort = port;
+                        return;
+                    }
                     if (args.Data != null) { Record(args.Data); log.Append(title,Language.T("信息"),args.Data); }
                 };
                 process.ErrorDataReceived += delegate(object sender, DataReceivedEventArgs args) {
@@ -222,11 +238,19 @@ namespace AiHub {
             GrayTint = Color.FromArgb(235,241,243);
         readonly ToolRow codex = new ToolRow("codex","Codex");
         readonly Timer timer = new Timer();
+        readonly Label sharedLabel = TextLabel(Language.T("共用 App Server"),10,true);
+        readonly Label updateLabel = TextLabel("",9);
+        readonly ActionButton updateButton = new ActionButton(Language.T("检查更新"),Color.Empty) {
+            Name = "checkUpdate", Width = 150, Anchor = AnchorStyles.Right, Margin = Padding.Empty };
+        readonly Func<bool> desktopRunning;
+        readonly Action<ProcessStartInfo> startDesktop;
+        readonly Func<bool> confirmDisconnect;
+        readonly ActionButton desktopButton = new ActionButton(Language.T("启动桌面版"), Color.Empty) {
+            Name = "launchDesktop", Width = 150, Anchor = AnchorStyles.Right, Margin = Padding.Empty };
         readonly JavaScriptSerializer json = new JavaScriptSerializer();
         readonly TableLayoutPanel body;
         readonly ActionButton languageButton = new ActionButton("",Color.Empty) { Name = "languageSwitch", Width = 82 };
         readonly ActionButton detect = new ActionButton(Language.T("重新检测"),Color.Empty);
-        readonly ActionButton approvalsButton = new ActionButton("", Color.Empty) { Name = "webApprovals", Width = 128 };
         readonly ActionButton logsButton = new ActionButton(Language.T("运行日志"),Color.Empty);
         readonly RuntimeLog runtimeLog = new RuntimeLog(Path.Combine(
             Environment.GetEnvironmentVariable("LOCALAPPDATA") ?? Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
@@ -239,7 +263,12 @@ namespace AiHub {
         [DllImport("user32.dll")] static extern bool DestroyIcon(IntPtr handle);
         internal bool ConnectOnOpen;
 
-        internal Connector() {
+        internal Connector() : this(DesktopOpen, StartDesktopProcess, null) { }
+
+        internal Connector(Func<bool> isRunning, Action<ProcessStartInfo> start, Func<bool> confirm) {
+            desktopRunning = isRunning;
+            startDesktop = start;
+            confirmDisconnect = confirm ?? ConfirmDisconnect;
             SuspendLayout();
             Text = "Codex Hub Client · " + Environment.MachineName;
             Font = new Font("Microsoft YaHei UI",10);
@@ -253,13 +282,13 @@ namespace AiHub {
             Icon = CreateBrandIcon();
 
             var scroll = new Panel { Dock = DockStyle.Fill, AutoScroll = true, BackColor = Canvas };
-            body = Stack(Canvas,new Padding(22,16,22,12));
+            body = Stack(Canvas,new Padding(22,12,22,8));
             Controls.Add(scroll);
             scroll.Controls.Add(body);
             detect.AccessibleName = Language.T("重新检测 Codex 桌面版");
             detect.Click += async delegate { await ReadInstallations(); };
             logsButton.Click += delegate { OpenLogs(); };
-            var header = new TableLayoutPanel { Dock = DockStyle.Top, Height = 50, Margin = new Padding(0,2,0,18),
+            var header = new TableLayoutPanel { Dock = DockStyle.Top, Height = 50, Margin = new Padding(0,0,0,12),
                 ColumnCount = 5, RowCount = 1 };
             header.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             header.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
@@ -278,9 +307,46 @@ namespace AiHub {
             header.Controls.Add(languageButton,4,0);
             AddRow(body,header);
             AddRow(body,codex);
+            var mode = new TableLayoutPanel { Dock = DockStyle.Top, Height = 44, ColumnCount = 2,
+                RowCount = 1, Margin = Padding.Empty };
+            mode.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
+            mode.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            mode.Controls.Add(sharedLabel,0,0);
+            mode.Controls.Add(desktopButton,1,0);
+            AddRow(body,mode);
+            var updates = new TableLayoutPanel { Dock = DockStyle.Top, Height = 46, ColumnCount = 3,
+                RowCount = 1, Margin = Padding.Empty };
+            updates.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
+            updates.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            updates.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            updateLabel.AutoSize = false;
+            updateLabel.Dock = DockStyle.Fill;
+            updateLabel.TextAlign = ContentAlignment.MiddleLeft;
+            updateLabel.Margin = new Padding(0,0,6,0);
+            logsButton.Anchor = AnchorStyles.Right;
+            logsButton.Margin = new Padding(8,0,0,0);
+            updates.Controls.Add(updateLabel,0,0);
+            updates.Controls.Add(updateButton,1,0);
+            updates.Controls.Add(logsButton,2,0);
+            AddRow(body,updates);
+            updateButton.Click += delegate {
+                if (codex.Worker == null || codex.Worker.HasExited) return;
+                try {
+                    codex.Worker.CheckUpdate();
+                    updateButton.Enabled = false;
+                    updateLabel.Text = Language.T("正在检查更新…");
+                } catch (Exception error) {
+                    runtimeLog.Append("Codex",Language.T("错误"),error.Message);
+                }
+            };
+            desktopButton.Click += delegate { LaunchDesktop(); };
+            FormClosing += delegate(object sender, FormClosingEventArgs e) {
+                if (e.CloseReason == CloseReason.UserClosing && !ConfirmStop()) e.Cancel = true;
+            };
             codex.Primary.Click += async delegate {
                 if (!codex.Loaded) await ReadSettings(codex,false,true);
                 else if (codex.Worker != null) {
+                    if (!ConfirmStop()) return;
                     StopWorker(codex);
                     runtimeLog.Append(codex.Title,Language.T("信息"),Language.T("已手动停止连接。"));
                     codex.Error = codex.Signal = "";
@@ -290,29 +356,14 @@ namespace AiHub {
             codex.Rebind.Click += async delegate { await Connect(codex,true); };
             codex.Details.Click += delegate { OpenError(codex); };
             RefreshRow(codex);
-            var footer = new TableLayoutPanel { Dock = DockStyle.Top, Height = 42, ColumnCount = 3,
-                RowCount = 1, Margin = Padding.Empty };
-            footer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
-            footer.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-            footer.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-            approvalsButton.Anchor = AnchorStyles.Right;
-            approvalsButton.Margin = new Padding(0,0,6,0);
-            approvalsButton.Click += async delegate { await ConfigureApprovals(); };
-            var note = TextLabel(Language.T("关闭窗口即断开，下次打开需手动连接。"),9);
-            note.ForeColor = Muted;
-            logsButton.Anchor = AnchorStyles.Right;
-            logsButton.Margin = Padding.Empty;
-            footer.Controls.Add(note,0,0);
-            footer.Controls.Add(approvalsButton,1,0);
-            footer.Controls.Add(logsButton,2,0);
-            AddRow(body,footer);
             languageButton.Click += delegate {
                 Language.Toggle();
                 languageButton.Text = Language.English ? "中文" : "English";
                 detect.Text = detect.Enabled ? Language.T("重新检测") : Language.T("检测中");
                 detect.AccessibleName = Language.T("重新检测 Codex 桌面版");
                 logsButton.Text = Language.T("运行日志");
-                note.Text = Language.T("关闭窗口即断开，下次打开需手动连接。");
+                updateButton.Text = Language.T("检查更新");
+                sharedLabel.Text = Language.T("共用 App Server");
                 codex.Translate();
                 RefreshRow(codex);
                 if (logsDialog != null) {
@@ -382,8 +433,8 @@ namespace AiHub {
                 Dock = DockStyle.Top;
                 BackColor = Color.White;
                 Height = 220;
-                Padding = new Padding(21,17,21,19);
-                Margin = new Padding(0,0,0,12);
+                Padding = new Padding(21,14,21,16);
+                Margin = new Padding(0,0,0,7);
                 ColumnCount = 2;
                 ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
                 ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
@@ -921,34 +972,99 @@ namespace AiHub {
         bool ApprovalConfigured() {
             return codex.Loaded && File.Exists(Path.Combine(codex.DataRoot,"web-approval","enabled.json"));
         }
-        async Task ConfigureApprovals() {
-            bool disable = ApprovalConfigured();
-            string title = Language.T("网页审批");
-            if (!disable && !codex.Origin.StartsWith("https://", StringComparison.OrdinalIgnoreCase)) {
-                MessageBox.Show(this, Language.T("网页审批只支持 HTTPS 绑定。当前连接仍使用桌面审批。"), title);
-                return;
-            }
-            string message = disable ? Language.T("关闭网页审批并移除 Codex Hub 的钩子？审批将交回桌面。") :
-                Language.T("开启后，本机 Codex 的命令和文件变更请求可由绑定账号在网页审批。命令、路径和变更内容将通过服务端转发。90 秒未处理或断线时交回桌面。") +
-                "\r\n\r\n" + Language.T("将向用户的 hooks.json 添加 PermissionRequest 钩子。请在 Codex 设置 → Hooks 中审查并信任。是否开启？");
-            if (MessageBox.Show(this,message,title,MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
-            codex.Busy = true;
-            approvalsButton.Enabled = codex.Primary.Enabled = codex.Rebind.Enabled = false;
+        bool ConfirmStop() {
+            return !UsesSharedServer(codex.Origin) || codex.Worker == null || codex.Worker.HasExited || confirmDisconnect();
+        }
+        bool ConfirmDisconnect() {
+            return MessageBox.Show(this,Language.T("停止接入会断开桌面版并中断运行中的任务。请先退出桌面版。确定停止？"),
+                Text,MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2) == DialogResult.Yes;
+        }
+        static bool DesktopOpen() {
+            int session;
+            using (var self = Process.GetCurrentProcess()) session = self.SessionId;
+            var processes = Process.GetProcessesByName("ChatGPT");
             try {
-                await Script(codex,"approvals.ps1",disable ? "-Action Disable" : "-Action Enable","{}");
-                if (!closing) MessageBox.Show(this, disable ? Language.T("已恢复桌面审批。") :
-                    Language.T("请到 Codex 设置 → Hooks 审查并信任 Codex Hub 钩子。已弹出的审批仍需在原端处理。"), title);
-            } catch (Exception error) {
-                if (!closing) MessageBox.Show(this,error.Message,title,MessageBoxButtons.OK,MessageBoxIcon.Error);
+                foreach (var item in processes) {
+                    try {
+                        if (item.SessionId != session || item.HasExited) continue;
+                        string path = item.MainModule.FileName;
+                        if (path.IndexOf(@"\OpenAI.Codex_",StringComparison.OrdinalIgnoreCase) >= 0 &&
+                            path.EndsWith(@"\app\ChatGPT.exe",StringComparison.OrdinalIgnoreCase)) return true;
+                    } catch (System.ComponentModel.Win32Exception) {
+                        // Do not start a second instance when a process cannot be inspected.
+                        return true;
+                    } catch (InvalidOperationException) { }
+                }
+                return false;
             } finally {
-                codex.Busy = false;
-                if (!closing) RefreshRow(codex);
+                foreach (var item in processes) item.Dispose();
             }
         }
+        bool WaitForDesktopExit() {
+            if (!desktopRunning()) return true;
+            using (var dialog = new Form {
+                Text = Language.T("请先退出 Codex 桌面版"), Icon = Icon, ShowInTaskbar = false,
+                FormBorderStyle = FormBorderStyle.FixedDialog, StartPosition = FormStartPosition.CenterParent,
+                MaximizeBox = false, MinimizeBox = false, BackColor = Color.White, Font = Font,
+                AutoScaleDimensions = new SizeF(96,96), AutoScaleMode = AutoScaleMode.Dpi, ClientSize = new Size(442,188)
+            })
+            using (var poll = new Timer { Interval = 600 }) {
+                var title = TextLabel(Language.T("Codex 桌面版正在运行"),13,true);
+                title.Location = new Point(22,17);
+                var note = TextLabel(Language.T("请保存工作并完全退出 Codex。检测到退出后会自动继续连接，并重新打开桌面版。"),10);
+                note.ForeColor = Muted;
+                note.MaximumSize = new Size(396,0);
+                note.Location = new Point(22,57);
+                var cancel = new ActionButton(Language.T("取消"),Color.Empty) {
+                    Bounds = new Rectangle(316,133,104,36), DialogResult = DialogResult.Cancel
+                };
+                dialog.Controls.AddRange(new Control[] {title,note,cancel});
+                dialog.CancelButton = cancel;
+                poll.Tick += delegate {
+                    if (!desktopRunning()) dialog.DialogResult = DialogResult.OK;
+                };
+                poll.Start();
+                return dialog.ShowDialog(this) == DialogResult.OK && !closing;
+            }
+        }
+        static void StartDesktopProcess(ProcessStartInfo launch) {
+            using (var process = Process.Start(launch)) {
+                if (process == null) throw new Exception(Language.T("无法启动桌面版。"));
+            }
+        }
+        void LaunchDesktop() {
+            var worker = codex.Worker;
+            if (closing || worker == null || worker.DesktopPort == 0 || worker.HasExited) return;
+            worker.AutoLaunchPending = false;
+            desktopButton.Enabled = false;
+            try {
+                if (desktopRunning()) throw new Exception(Language.T("请完全退出已打开的 Codex 桌面版，然后重试。"));
+                var launch = new ProcessStartInfo(worker.DesktopExe) {
+                    UseShellExecute = false, WorkingDirectory = Path.GetDirectoryName(worker.DesktopExe)
+                };
+                launch.EnvironmentVariables.Remove("CODEX_APP_SERVER_FORCE_CLI");
+                launch.EnvironmentVariables["CODEX_APP_SERVER_WS_URL"] = "ws://127.0.0.1:" + worker.DesktopPort + "/" + worker.DesktopKey;
+                startDesktop(launch);
+                worker.LaunchTime = DateTime.UtcNow;
+                runtimeLog.Append(codex.Title,Language.T("信息"),Language.T("正在等待桌面版接入。"));
+            } catch (Exception error) {
+                runtimeLog.Append(codex.Title,Language.T("错误"),error.Message);
+                MessageBox.Show(this,error.Message,Text,MessageBoxButtons.OK,MessageBoxIcon.Warning);
+            }
+        }
+        static bool UsesSharedServer(string origin) {
+            return !String.IsNullOrEmpty(origin) && origin.StartsWith("https://", StringComparison.OrdinalIgnoreCase);
+        }
         void RefreshRow(ToolRow row) {
-            bool configured = ApprovalConfigured();
-            approvalsButton.Enabled = row.Loaded && !row.Loading && !row.Busy && (configured || row.Bound);
-            approvalsButton.Text = configured ? Language.T("网页审批 · 开") : Language.T("网页审批 · 关");
+            bool legacy = row.Bound && !UsesSharedServer(row.Origin);
+            sharedLabel.Text = Language.T(legacy ? "桌面模式 · HTTP" : "共用 App Server");
+            updateButton.Enabled = false;
+            if (row.Worker == null || row.Worker.HasExited) {
+                updateLabel.ForeColor = Muted;
+                updateLabel.Text = Language.T("未启用签名更新") + Environment.NewLine + Language.T("关闭窗口即断开，下次打开需手动连接。");
+            }
+            desktopButton.Enabled = false;
+            desktopButton.Text = Language.T(legacy ? "请手动打开桌面版" : "桌面自动启动");
             if (row.Loading) { row.UpdateStatus(Language.T("读取中"),Language.T("正在读取本机绑定。"),Muted,GrayTint); return; }
             if (!row.Loaded) { row.UpdateStatus(Language.T("读取失败"),Language.T("无法读取本机接入设置。"),Red,RedTint); return; }
             if (row.Busy) { row.UpdateStatus(Language.T("连接中"),Language.T("正在检查接入并启动连接。"),Amber,AmberTint); return; }
@@ -972,6 +1088,23 @@ namespace AiHub {
                 row.UpdateStatus(Language.T("连接中"),Language.T("正在等待本机接入进程。"),Amber,AmberTint);
                 return;
             }
+            bool attached = Flag(status,"desktopAttached");
+            string state = Value(status,"updateState");
+            string version = Value(status,"businessVersion");
+            string updateText = state == "manual" ? Language.T("请下载完整包") + " v" + Value(status,"latestVersion") :
+                state == "failed" ? Language.T("更新失败，稍后重试") :
+                state == "checking" ? Language.T("正在检查更新…") :
+                state == "waiting" ? Language.T("等待请求完成") :
+                state == "updated" ? Language.T("已自动更新") :
+                state == "current" ? Language.T("已是最新版本") : Language.T("未启用签名更新");
+            updateLabel.Text = (version.Length > 0 ? Language.T("业务模块") + " v" + version + Environment.NewLine : "") + updateText;
+            updateLabel.ForeColor = state == "manual" || state == "failed" ? Amber : state == "updated" ? Teal : Muted;
+            updateButton.Enabled = state.Length > 0 && state != "checking" && state != "waiting";
+            if (attached) {
+                row.Worker.AutoLaunchPending = false;
+                row.Worker.LaunchTime = DateTime.MinValue;
+                desktopButton.Text = Language.T("桌面已接入");
+            }
             if (!Flag(status,"connected")) {
                 string error = Value(status,"connectionError");
                 bool stopped = Flag(status,"connectionStopped");
@@ -994,11 +1127,31 @@ namespace AiHub {
             }
             if (!ready) {
                 string local = Value(status,"localIssue");
-                row.UpdateStatus(Language.T("等待桌面"),local.Length > 0 ? Language.T(local) : Language.T("请打开 Codex 桌面版。"),Amber,AmberTint);
+                row.UpdateStatus(Language.T("连接中"),local.Length > 0 ? Language.T(local) :
+                    Language.T(legacy ? "请手动打开桌面版" : "正在连接本机 App Server。"),Amber,AmberTint);
                 return;
             }
             row.UpdateInstallation(true);
-            row.UpdateStatus(Language.T("在线"),Language.T("服务端已连接，桌面已就绪。"),Green,GreenTint);
+            var worker = row.Worker;
+            if (legacy) {
+                row.UpdateStatus(Language.T("在线"),Language.T("服务端已连接，桌面已就绪。"),Green,GreenTint);
+                return;
+            }
+            if (!attached && worker.DesktopPort == 0) {
+                row.UpdateStatus(Language.T("连接中"),Language.T(legacy ? "请手动打开桌面版" : "正在连接本机 App Server。"),Amber,AmberTint);
+                return;
+            }
+            // Consume this once per worker. Reconnects must not reopen a deliberately closed desktop.
+            if (worker.AutoLaunchPending) {
+                LaunchDesktop();
+                if (closing || worker != row.Worker) return;
+            }
+            bool launching = !attached && (DateTime.UtcNow - worker.LaunchTime).TotalSeconds < 15;
+            desktopButton.Enabled = !attached && !launching;
+            desktopButton.Text = Language.T(attached ? "桌面已接入" : launching ? "正在启动" : "启动桌面版");
+            string detail = attached ? "网页与桌面已共用 App Server。" : launching ? "正在等待桌面版接入。" :
+                worker.LaunchTime != DateTime.MinValue ? "桌面未接入，请退出桌面版后重试。" : "网页已就绪，可从下方启动桌面版。";
+            row.UpdateStatus(Language.T("在线"),Language.T(detail),Green,GreenTint);
         }
         static void StopWorker(ToolRow row) {
             var worker = row.Worker;
@@ -1007,23 +1160,35 @@ namespace AiHub {
         }
         async Task Connect(ToolRow row, bool rebind) {
             if (!row.Loaded || row.Loading || row.Busy || closing) return;
+            if (row.Worker != null) {
+                MessageBox.Show(this,Language.T("请先停止连接，再重新绑定。"),Text);
+                return;
+            }
             string origin = row.Origin;
-                string code = rebind || !row.Bound ? AskForCode(row,rebind,out origin) : "";
+            string code = rebind || !row.Bound ? AskForCode(row,rebind,out origin) : "";
             if (code == null || closing) return;
+            bool shared = UsesSharedServer(origin);
+            if (shared && !WaitForDesktopExit()) return;
+            bool migrateHook = shared && ApprovalConfigured();
+            if (migrateHook && MessageBox.Show(this,
+                Language.T("共用 App Server 已支持网页审批。是否移除旧版 Codex Hub 审批钩子并继续连接？"),
+                Text,MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
             row.Busy = true;
             row.Error = row.Signal = "";
             RefreshRow(row);
             try {
+                if (migrateHook) await Script(row,"approvals.ps1","-Action Disable","{}");
+                if (closing) return;
                 var launch = await Script(row,"connect.ps1","",json.Serialize(new { code, rebind, origin }));
                 if (closing) return;
                 StopWorker(row);
                 if (rebind || !row.Bound) {
-                    if (ApprovalConfigured()) await Script(row,"approvals.ps1","-Action Disable","{}");
                     await ReadSettings(row,false,true);
                     if (closing || !row.Loaded) return;
                 }
+                if (UsesSharedServer(row.Origin) && !WaitForDesktopExit()) return;
                 runtimeLog.Append(row.Title,Language.T("信息"),code.Length > 0 ? Language.T("绑定成功，正在启动接入进程。") : Language.T("正在启动接入进程。"));
-                row.Worker = new Worker((string)launch["node"],row.Key,row.Title,row.DataRoot,(string)launch["binary"],runtimeLog);
+                row.Worker = new Worker((string)launch["node"],row.Key,row.Title,row.DataRoot,(string)launch["binary"],runtimeLog,UsesSharedServer(row.Origin));
             } catch (Exception error) {
                 if (!closing) Report(row,"connect",error.Message,true,code);
             } finally {

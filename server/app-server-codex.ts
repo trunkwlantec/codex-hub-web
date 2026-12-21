@@ -1,7 +1,9 @@
 import { createHash } from "node:crypto";
+import { DatabaseSync } from "node:sqlite";
 import { homedir } from "node:os";
 import path from "node:path";
 import { realpath, stat } from "node:fs/promises";
+import type { SharedServer } from "../bridge/shared-server.ts";
 import { AppServer } from "../bridge/stdio.ts";
 import { markThreadRead, readState } from "./read-state.ts";
 import { dataDir, db, getSetting, setSetting, problem } from "./store.ts";
@@ -13,6 +15,42 @@ function within(root: string, directory: string) {
   const relative = path.relative(root, directory);
   return relative !== ".." && !relative.startsWith(".." + path.sep) && !path.isAbsolute(relative);
 }
+// App Server keeps project records after their folders are removed. Avoid probing
+// network shares on every sync and keep inaccessible paths on transient errors.
+async function projectRoot(directory: string) {
+  if (directory.startsWith("\\\\") || directory.startsWith("//")) return directory;
+  try {
+    return (await stat(directory)).isDirectory() ? directory : null;
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    return code === "ENOENT" || code === "ENOTDIR" ? null : directory;
+  }
+}
+// During desktop migration some thread metadata still has a null projectId.
+// Join only local assignments to this profile's registered App Server projects.
+// Never change the real cwd or use these UI hints for scoped write permissions.
+function desktopAssignments(projects: Map<string, string>) {
+  const result = new Map<string, string>();
+  const home = path.resolve(process.env.CODEX_HOME || path.join(homedir(), ".codex"));
+  let state: DatabaseSync | undefined;
+  try {
+    state = new DatabaseSync(path.join(home, ".codex-global-state.sqlite"), { readOnly: true });
+    const values = new Map(state.prepare(
+      "SELECT key,value FROM settings WHERE scope='global' AND key IN ('thread-project-assignments','app-server-project-id-by-legacy-project-id-by-host')",
+    ).all().map(row => [row.key, JSON.parse(String(row.value))]));
+    const local = values.get("app-server-project-id-by-legacy-project-id-by-host")?.["local:" + home];
+    if (!local) return result;
+    for (const [thread, assignment] of Object.entries<Row>(values.get("thread-project-assignments") ?? {})) {
+      const project = local[assignment?.projectId];
+      if (assignment?.projectKind === "local" && projects.has(project)) result.set(thread, project);
+    }
+  } catch {
+    // Older desktop versions and unavailable settings fall back to the working directory.
+  } finally {
+    state?.close();
+  }
+  return result;
+}
 const overlaps = (a: string, b: string) => within(a, b) || within(b, a);
 export class AppServerCodex {
   caller = "";
@@ -23,7 +61,12 @@ export class AppServerCodex {
   modelFields: Record<string, string[]> = {
     create_thread: ["model", "thinking"], send_message_to_thread: ["model", "thinking"],
   };
-  private local = new AppServer(undefined, false, true);
+  private local: AppServer;
+  private shared?: SharedServer;
+  constructor(shared?: SharedServer) {
+    this.shared = shared;
+    this.local = new AppServer(undefined, false, true, shared);
+  }
   markRead(id: string, revision: string) {
     return markThreadRead(this.local, id, revision);
   }
@@ -35,16 +78,53 @@ export class AppServerCodex {
     return this.local.decideApproval(threadId, token, decision);
   }
   get modes() { return this.local.modes; }
+  get sharesDesktop() { return !!this.shared; }
+  pendingInputs(threadId: string) { return this.local.questions(threadId); }
   async controls(threadId: string) {
-    const questions = this.local.questions(threadId);
     const mode = getSetting("mode:" + threadId) === "plan" ? "plan" : "default";
-    if (!this.modes.goals) return { questions, mode };
+    if (!this.modes.goals) return { mode };
     try {
       const { goal } = await this.request("thread/goal/get", { threadId });
-      return { questions, mode, goal: goal ?? null };
+      return { mode, goal: goal ?? null };
     } catch {
-      return { questions, mode, goalError: "暂时无法读取会话目标" };
+      return { mode, goalError: "暂时无法读取会话目标" };
     }
+  }
+  private async activateGoal(engine: AppServer, context: Row, args: Row, resume = false) {
+    const threadId = context.thread.id;
+    const current = await engine.call("thread/goal/get", { threadId });
+    if (resume) {
+      if (!current.goal || current.goal.status === "complete")
+        throw problem("会话目标已变化，请刷新后查看", 409);
+    } else if (current.goal) throw problem("这个会话已有目标，请刷新后查看", 409);
+
+    // A goal set in Plan mode is persisted as active but never gets a turn.
+    // Use the native mode returned on resume, even if Hub's cached mode differs.
+    const mode = context.collaborationMode?.mode;
+    const wasPlan = mode === "plan" || (!mode && getSetting("mode:" + threadId) === "plan");
+    const busy = context.thread.status?.type === "active";
+    if (busy && (!resume || current.goal.status !== "paused" || wasPlan))
+      throw problem("请等当前任务完成后再设置目标", 409);
+    if (wasPlan) {
+      const model = context.model ?? context.collaborationMode?.settings?.model;
+      if (!model) throw problem("无法退出计划模式，请先在桌面切回默认模式", 409);
+      try {
+        await engine.call("thread/settings/update", { threadId, collaborationMode: {
+          mode: "default", settings: { model, reasoning_effort: args.thinking ?? context.reasoningEffort ?? null,
+            developer_instructions: null },
+        } });
+      } catch {
+        throw problem("无法退出计划模式，请先在桌面切回默认模式", 409);
+      }
+    }
+    setSetting("mode:" + threadId, "default");
+    // The goal schedules its own turn. Never also send turn/start. The next
+    // read_thread snapshot verifies execution independently of this write receipt.
+    await engine.call("thread/goal/set", {
+      threadId, origin: "user", status: "active",
+      ...(!resume ? { objective: args.objective } : {}),
+      ...(args.tokenBudget != null ? { tokenBudget: args.tokenBudget } : {}),
+    });
   }
   async updateControl(action: string, args: Row) {
     const { threadId } = args;
@@ -53,22 +133,70 @@ export class AppServerCodex {
       return;
     }
     if (!this.modes.goals) throw problem("当前接入端不支持会话目标", 501);
-    const current = (await this.request("thread/goal/get", { threadId })).goal;
-    if (action === "goalStart" && current) throw problem("这个会话已有目标，请刷新后查看", 409);
-    if (action !== "goalStart" && action !== "goalClear" && !current) throw problem("会话目标已被清除", 409);
+    if (action === "goalStart" || action === "goalResume") {
+      const context = await this.request("thread/resume", { threadId, excludeTurns: true });
+      return this.activateGoal(this.local, context, args, action === "goalResume");
+    }
     if (action === "goalClear") {
       await this.request("thread/goal/clear", { threadId, origin: "user" });
       return;
     }
-    if (action === "goalStart" || action === "goalResume")
-      await this.request("thread/resume", { threadId, excludeTurns: true });
-    await this.request("thread/goal/set", {
-      threadId, origin: "user", status: action === "goalPause" ? "paused" : "active",
-      ...(action === "goalStart" ? { objective: args.objective } : {}),
-      ...(args.tokenBudget != null ? { tokenBudget: args.tokenBudget } : {}),
-    });
+    if (action !== "goalPause" || !(await this.request("thread/goal/get", { threadId })).goal)
+      throw problem("会话目标已被清除", 409);
+    await this.request("thread/goal/set", { threadId, origin: "user", status: "paused" });
   }
   private projects = new Map<string, string>();
+  private assignments = new Map<string, string>();
+  private nativeProjects?: Map<string, string>;
+  private async desktopProjects() {
+    const rows: Row[] = [];
+    const next = new Map<string, string>();
+    const seen = new Set<string>();
+    let cursor: string | undefined;
+    do {
+      const page = await this.request("project/list", { cursor, limit: 100 });
+      const projects = await Promise.all(page.data.map(async (p: Row) => {
+        const paths: string[] = p.roots.map((r: Row) => r.path)
+          .filter((s: unknown) => typeof s === "string" && path.isAbsolute(s));
+        const roots = (await Promise.all(paths.map(projectRoot))).filter((s): s is string => s !== null);
+        return { p, roots };
+      }));
+      for (const { p, roots } of projects) {
+        if (!roots.length || next.has(p.id)) continue;
+        next.set(p.id, roots[0]);
+        rows.push({ projectId: p.id, label: p.name || path.basename(roots[0]), path: roots[0],
+          roots, projectKind: "local", hostId: "local" });
+      }
+      cursor = page.nextCursor;
+      if (cursor && seen.has(cursor)) throw problem("项目分页无效", 503);
+      if (cursor) seen.add(cursor);
+    } while (cursor);
+    this.assignments = this.supportsCollaborationWrites ? new Map() : desktopAssignments(next);
+    this.nativeProjects = next;
+    return { projects: rows };
+  }
+
+  // A pinned thread may be older than every thread on the first page.
+  private async desktopPins(filters: Row) {
+    const sections = await this.request("threadSection/list", { limit: 100 });
+    const pinned = sections.data.find((s: Row) => /^(pinned|置顶)$/i.test(s.name));
+    if (!pinned) return [];
+    const rows: Row[] = [];
+    const seen = new Set<string>();
+    let cursor: string | undefined;
+    do {
+      const page = await this.request("thread/list", { ...filters, sectionId: pinned.id, sortKey: "section_position",
+        sortDirection: "asc", useStateDbOnly: true, cursor, limit: 100 });
+      rows.push(...page.data.filter((t: Row) => t.section?.id === pinned.id).map((t: Row) => this.listed(t, page)));
+      cursor = page.nextCursor;
+      if (cursor && seen.has(cursor)) throw problem("置顶分页无效", 503);
+      if (cursor) seen.add(cursor);
+    } while (cursor);
+    return rows;
+  }
+  private listed(t: Row, page: Row) {
+    return { ...this.thread(t), readState: readState(page.readStates?.[t.id]) };
+  }
   private workspace = process.env.CODEX_WEB_WORKSPACE || path.join(homedir(), "CodexProjects");
   private collaborationRoot?: string;
   private launching = new Set<string>();
@@ -76,7 +204,7 @@ export class AppServerCodex {
   get supportsCollaborationWrites() { return !!this.collaborationRoot && path.isAbsolute(this.collaborationRoot); }
   async collaborationDirectory(project: string) {
     if (!this.supportsCollaborationWrites) return;
-    const source = this.projects.get(project);
+    const source = (this.nativeProjects ?? this.projects).get(project);
     if (!source) return;
     const root = await realpath(this.collaborationRoot!).catch(() => undefined);
     const directory = await realpath(source).catch(() => undefined);
@@ -136,7 +264,8 @@ export class AppServerCodex {
     }
   }
   private defaultModel = process.env.CODEX_WEB_DEFAULT_MODEL?.trim() || undefined;
-  defaultProjectId = this.project(this.workspace);
+  private workspaceId = this.project(this.workspace);
+  get defaultProjectId() { return this.nativeProjects ? null : this.workspaceId; }
   private catalog?: { until: number; models: ModelOption[] };
   async models(): Promise<ModelOption[]> {
     if (this.catalog && this.catalog.until > Date.now()) return this.catalog.models;
@@ -172,7 +301,8 @@ export class AppServerCodex {
     return this.local.call(method, params);
   }
   private thread(raw: Row) {
-    return { id: raw.id, cwd: raw.cwd, projectId: raw.cwd ? this.project(raw.cwd) : null,
+    return { id: raw.id, cwd: raw.cwd, projectId: this.nativeProjects
+        ? raw.projectId ?? this.assignments.get(raw.id) ?? null : raw.cwd ? this.project(raw.cwd) : null,
       title: raw.name || raw.preview?.slice(0, 100) || "新会话", hostId: "local", kind: "codex",
       createdAt: raw.createdAt, updatedAt: raw.updatedAt, status: raw.status };
   }
@@ -216,16 +346,30 @@ export class AppServerCodex {
       case "model/list":
         return this.request(name, args);
       case "list_projects":
+        if (this.shared) {
+          try { return await this.desktopProjects(); }
+          catch (e) {
+            if (!/unknown variant|method not found|not supported/i.test((e as Error).message)) throw e;
+          }
+        }
         return { projects: [...this.projects].map(([projectId, cwd]) => ({
           projectId, label: path.basename(cwd) || cwd, path: cwd, projectKind: "local", hostId: "local",
         })) };
       case "list_threads":
       case "list_archived_threads": {
-        const page = await this.request("thread/list", { archived: name === "list_archived_threads",
-          cursor: args.cursor, limit: args.limit ?? 50, sourceKinds: ["cli", "vscode", "exec", "appServer"] });
-        return { threads: page.data.map((t: Row) => ({
-          ...this.thread(t), readState: readState(page.readStates?.[t.id]),
-        })), nextCursor: page.nextCursor };
+        const archived = name === "list_archived_threads";
+        const filters = { archived, sourceKinds: ["cli", "vscode", "exec", "appServer"],
+          ...(this.shared ? { modelProviders: [], currentAccountOnly: true, sortKey: "updated_at" } : {}) };
+        const [page, pinnedThreads] = await Promise.all([
+          this.request("thread/list", { ...filters, cursor: args.cursor, limit: args.limit ?? 50 }),
+          this.shared && !archived && args.mode !== "history" && !args.cursor
+            ? this.desktopPins(filters).catch(() => undefined) : undefined,
+        ]);
+        if (this.shared && !archived) {
+          for (const t of page.data) void this.local.joinActive(t);
+        }
+        const threads = page.data.map((t: Row) => this.listed(t, page));
+        return { threads, nextCursor: page.nextCursor, ...(pinnedThreads ? { pinnedThreads } : {}) };
       }
       case "read_thread": {
         const engine = this.engineFor(args.threadId);
@@ -233,6 +377,7 @@ export class AppServerCodex {
           engine.call("thread/read", { threadId: args.threadId }),
           this.history(engine, args),
         ]);
+        if (this.shared && engine === this.local) await engine.joinActive(meta.thread);
         const turns = page.data.map((turn: Row) => ({ ...turn, issue: engine.turnIssue(args.threadId, turn.id) }));
         return { thread: this.thread(meta.thread), turns, page: { nextCursor: page.nextCursor } };
       }
@@ -287,14 +432,25 @@ export class AppServerCodex {
     }
     const mode = args.collaboration ? (this.modes.plan ? "default" : undefined)
       : args.mode ?? (threadId && this.modes.plan ? getSetting("mode:" + threadId) : undefined);
-    if (mode && !this.modes.plan) throw problem("当前 Codex 未提供计划模式", 409);
+    const startingGoal = mode === "goal";
+    if (startingGoal && !this.modes.goals) throw problem("当前接入端不支持会话目标", 409);
+    if (!startingGoal && mode && !this.modes.plan) throw problem("当前 Codex 未提供计划模式", 409);
+    if (startingGoal && args.thinking) guarded.config = { model_reasoning_effort: args.thinking };
     if (name === "create_thread") {
-      const cwd = args.target?.projectId ? this.projects.get(args.target.projectId) : this.workspace;
+      const projectId = args.target?.projectId;
+      const cwd = projectId ? (this.nativeProjects ?? this.projects).get(projectId) : this.workspace;
       if (!cwd) throw problem("项目不存在");
       if (args.collaboration?.signal.aborted) throw problem("共享权限已撤销", 409);
-      context = await request("thread/start", { cwd, model, ...guarded });
+      context = await request("thread/start", { cwd, model, ...guarded,
+        ...(projectId && this.nativeProjects?.has(projectId) ? { projectId } : {}) });
       threadId = context.thread.id;
-    } else context = await request("thread/resume", { threadId, excludeTurns: !args.collaboration, ...guarded });
+    } else context = await request("thread/resume", { threadId, excludeTurns: !args.collaboration,
+      ...(startingGoal && model ? { model } : {}), ...guarded });
+    if (startingGoal) {
+      await args.onGoalThread?.(threadId);
+      await this.activateGoal(engine, context, args);
+      return { threadId };
+    }
     if (args.collaboration) {
       const cwd = await realpath(context.thread.cwd).catch(() => undefined);
       if (!directory || cwd !== directory || args.collaboration.signal.aborted)

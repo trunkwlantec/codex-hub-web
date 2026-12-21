@@ -1,5 +1,6 @@
 import Fastify, { type FastifyReply } from "fastify";
 import { randomBytes } from "node:crypto";
+import { startSharedServer } from "../bridge/shared-server.ts";
 import { AppServerCodex } from "./app-server-codex.ts";
 import { DesktopApprovals } from "./desktop-approvals.ts";
 import { DesktopHistory } from "./desktop-history.ts";
@@ -10,6 +11,7 @@ import { fileURLToPath } from "node:url";
 import { existsSync, appendFileSync, readFileSync, writeFileSync, renameSync } from "node:fs";
 import { connectDevice, codexTool } from "./connector.ts";
 import { Hub } from "./hub.ts";
+import { ClientUpdater, switchBusiness } from "./client-updater.ts";
 import { createAuthorizer } from "./auth.ts";
 import {
   upload,
@@ -34,8 +36,22 @@ const authorize = createAuthorizer(
   process.env.ALLOWED_LOGIN || "",
   publicOrigin,
 );
-const appServer = process.env.CODEX_WEB_BACKEND === "app-server"
-  ? new AppServerCodex() : undefined;
+async function launchShared() {
+  const secret = process.env.CODEX_HUB_DESKTOP_KEY;
+  delete process.env.CODEX_HUB_DESKTOP_KEY;
+  if (!packaged || !codexEnabled || !secret || !process.env.CODEX_BIN ||
+      new URL(JSON.parse(readFileSync(resolve(dataDir, "device.json"), "utf8").replace(/^\uFEFF/, "")).origin).protocol !== "https:")
+    throw Error("共享模式需要 Windows 接入端和 HTTPS 绑定。");
+  const server = await startSharedServer(process.env.CODEX_BIN, secret, () => {
+    console.error("共享 App Server 意外退出，请重新连接。");
+    process.exit(1);
+  });
+  process.stdout.write("@hub-desktop-port=" + server.port + "\n");
+  return server;
+}
+const shared = process.env.CODEX_WEB_BACKEND === "shared" ? await launchShared() : undefined;
+const appServer = shared || process.env.CODEX_WEB_BACKEND === "app-server"
+  ? new AppServerCodex(shared) : undefined;
 const history = !appServer && codexEnabled && process.env.CODEX_BIN
   ? new DesktopHistory() : undefined;
 const hub = new Hub(appServer, history);
@@ -49,12 +65,12 @@ if (appServer) appServer.onChange(() => {
 });
 let healthLog = "";
 let reportedOnline: boolean | undefined;
-hub.on("change", ({ online }) => {
+hub.on("change", ({ online, error }) => {
   if (packaged && reportedOnline !== online) {
     reportedOnline = online;
     console.log(online ? "本机 Codex 已就绪。" : "本机 Codex 暂未就绪，正在等待连接。");
   }
-  const line = online ? "Desktop connected" : "Desktop unavailable";
+  const line = online ? "Desktop connected" : "Desktop unavailable: " + error;
   if (line === healthLog) return;
   healthLog = line;
   try {
@@ -130,7 +146,7 @@ app.post<{ Params: { thread: string }; Body: { token?: unknown; decision?: unkno
   const approvals = appServer ?? hub.desktopApprovals;
   if (!approvals || !codexEnabled || !uuid(thread)) throw problem("网页审批不可用", 404);
   const { token, decision } = req.body ?? {};
-  if (!uuid(token) || (decision !== "accept" && decision !== "decline")) throw problem("审批请求无效");
+  if (!uuid(token) || (decision !== "accept" && decision !== "decline" && decision !== "cancel")) throw problem("审批请求无效");
   await approvals.decideApproval(thread, token, decision);
   return { ok: true };
 });
@@ -313,15 +329,36 @@ await app.listen({ port, host });
 if (!packaged) console.log("Codex Hub listening on " + host + ":" + port);
 const binding = resolve(dataDir, "device.json");
 let connector: ReturnType<typeof connectDevice> | undefined;
+let updater: ClientUpdater | undefined;
+const localPort = (app.server.address() as import("node:net").AddressInfo).port;
 const tools = {
-  codex: codexTool(Number((app.server.address() as import("node:net").AddressInfo).port), () => hub.status(), localSecret),
+  codex: codexTool(localPort, () => hub.status(), localSecret),
 };
 if (existsSync(binding)) {
   try {
     const config = JSON.parse(
       readFileSync(binding, "utf8").replace(/^\uFEFF/, ""),
     );
-    connector = connectDevice(config, tools, packaged ? console.log : undefined);
+    const trustFile = new URL("../update-trust.json", import.meta.url);
+    if (appServer && localSecret && existsSync(trustFile) && config.origin.startsWith("https://")) {
+      const trust = JSON.parse(readFileSync(trustFile,"utf8"));
+      if (trust.origin === config.origin) {
+        updater = new ClientUpdater(trust, config, dataDir,
+          () => !!connector?.idle() && hub.updatingSafe,
+          candidate => switchBusiness(candidate, hub, appServer, tools, localPort, localSecret),
+          version => connector?.reportVersion(version));
+        await updater.restore();
+      }
+    }
+    connector = connectDevice(config, tools, packaged ? console.log : undefined, updater?.version,
+      () => void updater?.check());
+    if (updater) {
+      updater.start();
+      process.stdin.setEncoding("utf8");
+      process.stdin.on("data", chunk => {
+        if (String(chunk).trim() === "check-update") void updater?.check();
+      });
+    }
     if (packaged && codexEnabled && !appServer && new URL(config.origin).protocol === "https:") {
       hub.desktopApprovals = new DesktopApprovals({
         root: resolve(dataDir, "web-approval"), device: config.id, origin: config.origin,
@@ -342,7 +379,8 @@ function writeClientStatus() {
   const temp = file + "." + process.pid + ".tmp";
   try {
     const localIssue = tools.codex.status().error || "";
-    writeFileSync(temp, JSON.stringify({ ...connector?.connectionStatus(), codex: hub.online, localIssue, pid: process.pid }));
+    writeFileSync(temp, JSON.stringify({ ...connector?.connectionStatus(), codex: hub.online, desktopAttached: shared?.attached,
+      businessVersion: updater?.version, updateState: updater?.status, latestVersion: updater?.latest, localIssue, pid: process.pid }));
     renameSync(temp, file);
   } catch { /* The next heartbeat retries if a reader temporarily locks the file. */ }
 }
@@ -360,8 +398,11 @@ const cleanup = setInterval(
 async function close() {
   clearTimeout(pendingChange);
   hub.desktopApprovals?.close();
+  updater?.stop();
+  process.stdin.pause();
   connector?.close();
-  if (hub.desktop instanceof AppServerCodex) hub.desktop.close();
+  appServer?.close();
+  shared?.close();
   history?.close();
   clearInterval(poll);
   clearInterval(statusTimer);

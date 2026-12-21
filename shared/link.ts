@@ -65,6 +65,7 @@ export interface Health {
 }
 export interface DeviceState {
   type: "state";
+  clientVersion?: string;
   tools: Record<string, Health>;
 }
 export type Frame =

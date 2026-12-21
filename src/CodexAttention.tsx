@@ -1,8 +1,9 @@
 import { tr } from "./i18n.ts";
-import { CheckCircle2, CircleHelp, Copy, Send, ShieldAlert, Smartphone } from "lucide-react";
+import { CircleHelp, Copy, ShieldAlert, Smartphone } from "lucide-react";
+import { QuestionCard } from "./QuestionCard";
 import { useEffect, useRef, useState } from "react";
 import type { CodexAttention } from "../shared/codex-attention";
-import { requestId, type DesktopQuestion, type Detail, type SharedInput } from "./api";
+import { requestId, type DesktopQuestion, type Detail } from "./api";
 import { useWorkspace, workspaceIsActive } from "./workspace";
 import { Modal } from "./Modal";
 import { copyText } from "./clipboard";
@@ -15,14 +16,12 @@ export function questionKey(questions: DesktopQuestion[]) {
   return JSON.stringify(questions.map(q => [q.title, q.options]));
 }
 
-export function DesktopQuestions({ questions, thread, turn, finished, disabled, refresh, share }: {
-  share?: {account: string; base: string};
+export function DesktopQuestions({ questions, thread, turn, finished, disabled, refresh }: {
   questions: DesktopQuestion[]; thread: string; turn: string; finished: boolean;
   disabled: boolean; refresh: () => void;
 }) {
-  const { api, prefix, device, grantId } = useWorkspace();
-  const base = share?.base;
-  const key = (share ? "portal:" + share.account + ":" + base : prefix) + "answers:" + thread + ":" + turn + ":" + questionKey(questions);
+  const { api, prefix, device, grantId, singleThread } = useWorkspace();
+  const key = prefix + "answers:" + thread + ":" + turn + ":" + questionKey(questions);
   const [drafts, setDrafts] = useState<Draft[]>(() => JSON.parse(sessionStorage.getItem(key) || "[]"));
   const [pending, setPending] = useState(() => sessionStorage.getItem(key + ":pending"));
   const [sent, setSent] = useState(() => !!sessionStorage.getItem(key + ":sent"));
@@ -40,17 +39,16 @@ export function DesktopQuestions({ questions, thread, turn, finished, disabled, 
   });
   const total = questions.length;
   const count = answers.filter(Boolean).length;
-  const [index, setIndex] = useState(() => Math.max(0, answers.findIndex(a => !a)));
-  const question = questions[index];
-  const draft = drafts[index] || { text: "" };
   const editable = !sent;
-  const collapsedByDefault = finished && !share && !grantId;
+  // A short turn may finish while the user is choosing an answer. Only
+  // collapse older questions when first opening an already finished turn.
+  const [collapsedByDefault] = useState(() => finished && !grantId);
   const locked = busy || !!pending;
-  const active = () => mounted.current && (share
+  const active = () => mounted.current && (singleThread
     ? new URLSearchParams(location.search).get("shared") === thread
     : workspaceIsActive(device, "codex", grantId) && new URLSearchParams(location.search).get("thread") === thread);
 
-  function update(value: Draft) {
+  function update(index: number, value: Draft) {
     const next = [...drafts];
     next[index] = value;
     setDrafts(next);
@@ -81,7 +79,7 @@ export function DesktopQuestions({ questions, thread, turn, finished, disabled, 
     let missing = 0;
     async function poll(id: string) {
       try {
-        const result = await api<AnswerReceipt>("actions/" + id, undefined, base,
+        const result = await api<AnswerReceipt>("actions/" + id, undefined, undefined,
           AbortSignal.any([life.signal, AbortSignal.timeout(8000)]));
         if (life.signal.aborted) return;
         accept(result, id);
@@ -98,7 +96,7 @@ export function DesktopQuestions({ questions, thread, turn, finished, disabled, 
     }
     void poll(pending);
     return () => { life.abort(); clearTimeout(timer); };
-  }, [pending, busy, api, base]);
+  }, [pending, busy, api]);
 
   async function submit() {
     if (sending.current || locked || disabled || !editable || count !== total || !active()) return;
@@ -107,13 +105,10 @@ export function DesktopQuestions({ questions, thread, turn, finished, disabled, 
     setError("");
     const id = requestId();
     try {
-      const current: SharedInput = share
-        ? await api<SharedInput>("access?checkInput=1", undefined, base, AbortSignal.timeout(10000))
-        : await api<Detail>("threads/" + thread + "?view=recent", undefined, undefined, AbortSignal.timeout(10000))
-          .then(page => ({ questionTurn: page.thread.id === thread ? page.turns[0]?.id : undefined,
-            questionStatus: page.turns[0]?.status, desktopQuestions: page.desktopQuestions }));
+      const current = await api<Detail>("threads/" + thread + "?view=recent", undefined, undefined, AbortSignal.timeout(10000));
       if (!active()) return;
-      if (current.questionTurn !== turn || current.questionStatus !== (finished ? "completed" : "inProgress") ||
+      if (current.thread.id !== thread || current.turns[0]?.id !== turn ||
+          current.turns[0]?.status !== (finished ? "completed" : "inProgress") ||
           questionKey(current.desktopQuestions || []) !== questionKey(questions)) {
         setError(tr("问题已更新，请核对后再回答"));
         refresh();
@@ -122,7 +117,7 @@ export function DesktopQuestions({ questions, thread, turn, finished, disabled, 
       const prompt = questions.map((q, i) => (i + 1) + ". " + q.title + "\n回答：" + answers[i]).join("\n\n");
       sessionStorage.setItem(key + ":pending", id);
       setPending(id);
-      const result = await api<AnswerReceipt>("actions", share ? {id, prompt} : { id, threadId: thread, action: "send", prompt }, base);
+      const result = await api<AnswerReceipt>("actions", { id, threadId: thread, action: "send", prompt });
       accept(result, id);
     } catch (e) {
       const status = (e as {status?: number}).status;
@@ -136,53 +131,35 @@ export function DesktopQuestions({ questions, thread, turn, finished, disabled, 
     }
   }
 
-  return <details className="desktopQuestions" open={!collapsedByDefault && !sent} data-sent={sent}>
-    <summary>
-      {sent ? <CheckCircle2 size={17} /> : <CircleHelp size={17} />}
-      <strong aria-live="polite">{sent ? tr("回答已发送到会话") : collapsedByDefault ? tr("本轮已结束 · 查看问题") :
-        tr("请回答以下问题")}</strong>
-      {editable && <span>{tr("已答")} {count}/{total}</span>}
-    </summary>
-    {editable ? <>
-      <div className="desktopQuestionList" key={index}>
-        <fieldset disabled={locked}>
-          <legend>{total > 1 && <span>{index + 1} / {total}</span>}{question.title}</legend>
-          {question.options.map((option, j) =>
-            <label key={j}>
-              <input type="radio" name={"answer-" + index} checked={draft.choice === j}
-                onChange={() => update({...draft, choice: j})} />{option}
-            </label>)}
-          <textarea rows={2} maxLength={8000} aria-label={question.title + tr(" · 自行填写")}
-            placeholder={question.options.length ? tr("或输入自己的回答…") : tr("输入回答…")}
-            value={draft.text} onFocus={() => { if (draft.choice != null) update({text: draft.text}); }}
-            onChange={e => update({text: e.target.value})} />
-        </fieldset>
-      </div>
-      <div className="desktopQuestionActions">
-        <span role="status" className={error ? "answerError" : ""}>
-          {busy ? tr("正在发送…") : pending ? tr("正在核对发送结果…") : error ||
-            (finished ? tr("发送回答将在当前会话开启新一轮对话") : tr("问答将合并为一条消息发到当前会话"))}
-        </span>
-        {index > 0 && <button onClick={() => setIndex(index - 1)}>{tr("上一题")}</button>}
-        {index < total - 1 ?
-          <button className="primary" disabled={!answers[index]} onClick={() => setIndex(index + 1)}>{tr("下一题")}</button> :
-          <button className="primary" disabled={disabled || locked || count !== total} onClick={() => void submit()}>
-            <Send size={14} />{tr("发送回答")}
-          </button>}
-      </div>
-    </> : <div className="desktopQuestionList">
-      {questions.map((q, i) => <section key={i}><strong>{i + 1}. {q.title}</strong>
-        {!sent && q.options.length > 0 && <ul>{q.options.map((option, j) => <li key={j}>{option}</li>)}</ul>}
-      </section>)}
-      {sent && <span>{tr("已通过普通消息回答，桌面提问卡片可能仍会显示。")}</span>}
-    </div>}
-  </details>;
+  return <QuestionCard titles={questions.map(q => q.title)} answers={answers}
+    disabled={disabled} locked={locked} collapsedByDefault={collapsedByDefault} sent={sent}
+    submitLabel={tr("发送回答")} onSubmit={() => void submit()}
+    status={<span role="status" className={error ? "answerError" : ""}>
+      {busy ? tr("正在发送…") : pending ? tr("正在核对发送结果…") : error ||
+        (finished ? tr("发送回答将在当前会话开启新一轮对话") : tr("问答将合并为一条消息发到当前会话"))}
+    </span>}>
+    {index => {
+      const question = questions[index];
+      const draft = drafts[index] || { text: "" };
+      return <>
+        {question.options.map((option, j) =>
+          <label className="questionOption" key={j}>
+            <input type="radio" name={"answer-" + index} checked={draft.choice === j}
+              onChange={() => update(index, {...draft, choice: j})} />{option}
+          </label>)}
+        <textarea rows={2} maxLength={8000} aria-label={question.title + tr(" · 自行填写")}
+          placeholder={question.options.length ? tr("或输入自己的回答…") : tr("输入回答…")}
+          value={draft.text} onFocus={() => { if (draft.choice != null) update(index, {text: draft.text}); }}
+          onChange={e => update(index, {text: e.target.value})} />
+      </>;
+    }}
+  </QuestionCard>;
 }
 
 export function CodexAttentionBadge({ kind }: { kind: CodexAttention }) {
   const label = kind === "approval" ? tr("等待审批") : tr("等待输入");
   const Icon = kind === "approval" ? ShieldAlert : CircleHelp;
-  return <span className="codexAttentionBadge" role="img" aria-label={label} title={label}><Icon size={16} aria-hidden="true" /></span>;
+  return <span className="codexAttentionBadge" data-kind={kind} role="img" aria-label={label} title={label}><Icon size={16} aria-hidden="true" /></span>;
 }
 
 function RemoteApprovalHelp({ title }: { title?: string }) {
@@ -226,17 +203,17 @@ function RemoteApprovalHelp({ title }: { title?: string }) {
   </>;
 }
 
-export function CodexAttentionNotice({ kind, canAnswer = false, shared = false, managedApproval = false, threadTitle }: {
-  kind: CodexAttention; canAnswer?: boolean; shared?: boolean; managedApproval?: boolean; threadTitle?: string;
+export function CodexAttentionNotice({ kind, shared = false, managedApproval = false, threadTitle }: {
+  kind: CodexAttention; shared?: boolean; managedApproval?: boolean; threadTitle?: string;
 }) {
   const approval = kind === "approval";
   const Icon = approval ? ShieldAlert : CircleHelp;
   const remote = approval && !shared && !managedApproval;
-  return <div className="codexAttentionNotice">
+  return <div className="codexAttentionNotice" data-kind={kind}>
     <Icon size={18} aria-hidden="true" />
     <div role="status">
       <strong>{approval ? tr("Codex 正在等待审批") : tr("Codex 正在等待回答")}</strong>
-      <span>{approval && managedApproval ? tr("正在同步待审批的操作。") : canAnswer && !approval ? tr("请在下方填写并提交回答。") : shared ?
+      <span>{approval && managedApproval ? tr("正在同步待审批的操作。") : shared ?
         tr("请让会话所有者处理原会话中的提示。") : approval ? tr("请在已配对的手机 ChatGPT 或原桌面审批。") : tr("请在运行该会话的 Codex 桌面端回答。")}</span>
     </div>
     {remote && <RemoteApprovalHelp title={threadTitle} />}

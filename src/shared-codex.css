@@ -129,7 +129,8 @@
 .codexSharedList { max-width: 760px; margin: auto; padding: 24px 18px; }
 .codexShareEntry { width: 100%; padding: 6px 4px; text-align: left; }
 .codexShareEntry:hover { color: var(--green, #256156); }
-.codexSharedConversation { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.codexSharedConversation { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.codexSharedConversation main { min-height: 0; }
 .codexSentPane { background: var(--side); }
 .codexSentList { max-width: 880px; padding: clamp(16px, 4vw, 32px); margin-inline: auto; }
 .codexSentHeader { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-bottom: 20px; }

@@ -5,7 +5,7 @@ Browser  ── HTTPS / WSS ──► TLS proxy ──► Fastify portal ◄─�
                                               │                                  │
                                      SQLite and push keys               loopback workbench
                                                                                  │
-                                                                          Codex Desktop
+                                                               Shared App Server + Codex Desktop
 ~~~
 
 ## Request lifecycle

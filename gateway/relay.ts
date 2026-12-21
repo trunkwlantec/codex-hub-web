@@ -128,6 +128,11 @@ export class Relay {
             return;
           }
           if (!peer.tools.codex) this.store.rememberTools(id, ["codex"]);
+          if (windows && typeof msg.clientVersion === "string" && msg.clientVersion.length <= 128 &&
+              msg.clientVersion !== version && valid(msg.clientVersion)) {
+            version = msg.clientVersion;
+            this.store.connected(id, version);
+          }
           peer.tools = tools;
           peer.changes.emit("state");
           this.onState?.(id);

@@ -227,6 +227,7 @@ button:hover:not(:disabled) {
   margin-inline: 2px;
   color: light-dark(#87520a, #ffd193);
 }
+.codexAttentionBadge[data-kind=input] { color: var(--link); }
 .codexAttentionNotice {
   display: flex;
   align-items: flex-start;
@@ -265,91 +266,136 @@ button:hover:not(:disabled) {
   .codexAttentionNotice > div { flex: 1; min-width: 0; }
   .remoteApprovalHelp { flex-basis: calc(100% - 26px); }
 }
+.codexAttentionNotice[data-kind=input] {
+  background: light-dark(#eff6ff, #172b45); color: light-dark(#19488c, #b6d7ff);
+  border-color: light-dark(#c5dbfc, #305586);
+}
+.requestCard {
+  --accent: #265fce;
+  --tint: light-dark(#eaf2ff, #172d4e);
+  --edge: light-dark(#a7c6fa, #3f6399);
+  --heading: light-dark(#173e84, #c3deff);
+  --pad: 18px;
+  min-width: 0; color: var(--ink); line-height: 1.5; overflow-wrap: anywhere;
+  background: var(--card); border: 1px solid var(--edge); border-radius: 16px;
+  box-shadow: 0 5px 16px color-mix(in srgb, var(--accent) 10%, transparent);
+}
 .desktopQuestions {
-  flex: none; min-width: 0; color: var(--ink);
-  background: var(--side); border-bottom: 1px solid var(--line);
+  flex: none; width: min(856px, 100% - 24px); margin: 12px auto 4px;
 }
-.desktopQuestions summary {
-  display: flex; align-items: center; gap: 8px;
-  padding: 10px 16px; cursor: pointer; color: var(--green);
+.codexApprovalCard {
+  --accent: #a04b05;
+  --tint: light-dark(#fff3d9, #392912);
+  --edge: light-dark(#edbd71, #966729);
+  --heading: light-dark(#793902, #ffda99);
 }
-.desktopQuestions[data-sent=true] summary { color: light-dark(#217457, #87d7bd); }
-.desktopQuestions summary::after {
-  content: ""; width: 7px; height: 7px; border: solid currentColor; border-width: 0 1.5px 1.5px 0;
-  margin: 0 4px 3px auto; transform: rotate(45deg);
+.requestHeader {
+  display: flex; align-items: center; gap: 10px; margin: 0; padding: 11px var(--pad);
+  border-radius: 15px 15px 0 0; border-bottom: 1px solid var(--edge);
+  font-size: 1.06rem; font-weight: 650; background: var(--tint); color: var(--heading);
 }
-.desktopQuestions[open] summary::after { transform: rotate(225deg); margin-bottom: -3px; }
-.desktopQuestions summary span {
-  font-size: 12px; background: var(--selected); padding: 2px 8px; border-radius: 20px;
+.requestMark {
+  display: grid; place-items: center; flex: none; width: 30px; height: 30px;
+  border-radius: 10px; background: var(--accent); color: white;
 }
-.desktopQuestionList, .desktopQuestionActions {
-  width: min(100%, 880px); margin: auto; padding: 0 16px 10px;
+.requestHeader time, .answerCount {
+  display: inline-flex; align-items: center; gap: 5px; margin-left: auto;
+  border-radius: 20px; padding: 3px 9px; background: var(--card); white-space: nowrap;
+  font-variant-numeric: tabular-nums; font-size: 12px; font-weight: 600;
 }
+.desktopQuestions summary { cursor: pointer; list-style: none; }
+.desktopQuestions summary::-webkit-details-marker { display: none; }
+.desktopQuestions:not([open]) summary { border-radius: 15px; border-bottom: none; }
+.desktopQuestions[data-sent=true] {
+  --tint: var(--side); --edge: var(--line); --heading: var(--quiet);
+  --accent: #167559; box-shadow: none;
+}
+.requestChevron { flex: none; }
+.requestHeader strong + .requestChevron { margin-left: auto; }
+.desktopQuestions[open] .requestChevron { transform: rotate(180deg); }
+.desktopQuestionList, .approvalBody { padding: 14px var(--pad); }
 .desktopQuestionList {
-  max-height: min(35dvh, 350px); overflow-y: auto; overscroll-behavior: contain;
-  line-height: 1.55; overflow-wrap: anywhere; white-space: pre-wrap;
+  max-height: min(34dvh, 350px); overflow-y: auto; overscroll-behavior: contain; white-space: pre-wrap;
 }
 .desktopQuestionList section + section { margin-top: 12px; }
-.desktopQuestionList ul { margin: 4px 0 0; padding-left: 22px; font-size: 13px; }
-.desktopQuestionList fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
-.desktopQuestionList legend { padding: 0; font-weight: 600; max-width: 100%; }
-.desktopQuestionList legend span { font-size: 12px; color: var(--quiet); margin-right: 10px; }
-.desktopQuestionList label, .desktopQuestionList textarea {
-  padding: 8px 12px; background: var(--surface); border: 1px solid var(--line);
-  border-radius: 10px; margin-top: 6px; font-size: 14px;
+.requestCard fieldset { margin: 0; min-width: 0; border: 0; }
+.desktopQuestionList fieldset { padding: 0; }
+.requestCard legend { padding: 0; max-width: 100%; font-weight: 600; line-height: 1.6; }
+.requestCard legend span { color: var(--heading); margin-right: 10px; font-size: 12px; }
+.questionOption, .requestCard textarea, .planQuestions input:not([type=radio]) {
+  width: 100%; min-height: 42px; margin-top: 8px; border: 1px solid var(--line);
+  border-radius: 10px; padding: 9px 12px; background: var(--surface);
 }
-.desktopQuestionList label { display: flex; align-items: center; gap: 9px; cursor: pointer; }
-.desktopQuestionList label:hover { border-color: var(--quiet); }
-.desktopQuestionList label:has(input:checked), .desktopQuestionList textarea:focus {
-  border-color: var(--link); background: light-dark(#f0f6ff, #1c3144);
+.questionOption { display: flex; align-items: flex-start; gap: 10px; cursor: pointer; }
+.questionOption input { flex: none; width: 16px; height: 16px; margin: 3px 0 0; accent-color: var(--accent); }
+.questionOption small { display: block; color: var(--quiet); margin-top: 2px; }
+.questionOption:has(input:disabled) { cursor: default; }
+.questionOption:hover { border-color: var(--edge); }
+.questionOption:has(input:checked) {
+  background: var(--tint); border-color: var(--link); color: var(--heading);
 }
-.desktopQuestionList input { accent-color: var(--link); flex: none; margin: 0; }
-.desktopQuestionList textarea {
-  display: block; width: 100%; resize: vertical; min-height: 38px; max-height: 14dvh; color: var(--ink);
+.requestCard textarea { display: block; max-height: 14dvh; resize: vertical; }
+.requestCard :is(textarea, input):focus-visible { outline: 2px solid var(--link); outline-offset: 1px; }
+.requestActions {
+  display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 8px;
+  padding: 10px var(--pad); margin: 0; border-top: 1px solid var(--line);
+  background: color-mix(in srgb, var(--tint) 40%, var(--card)); border-radius: 0 0 15px 15px;
 }
-.desktopQuestionList fieldset:has(input:checked) textarea { color: var(--quiet); }
-.desktopQuestionActions { display: flex; align-items: center; justify-content: flex-end; gap: 6px; flex-wrap: wrap; }
-.desktopQuestionActions span { margin-right: auto; color: var(--quiet); font-size: 12px; overflow-wrap: anywhere; }
-.desktopQuestionActions .answerError { color: light-dark(#b83521, #ffa092); }
-.desktopQuestionActions button { padding: 8px 12px; border-radius: 10px; }
-.desktopQuestionActions .primary {
-  display: inline-flex; gap: 6px; align-items: center; font-weight: 600;
-  background: var(--green); color: white;
+.desktopQuestionActions span { flex: 1 1 160px; color: var(--quiet); font-size: 12px; }
+.requestActions button {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 38px;
+  padding: 7px 15px; border-radius: 10px; font-weight: 600; background: var(--card); border: 1px solid var(--line);
 }
-.desktopQuestionActions .primary:hover:not(:disabled) { background: var(--link); }
-@media (max-width: 540px) {
-  .desktopQuestionActions span { width: 100%; }
-  .desktopQuestionList textarea { font-size: 16px; }
+.requestActions button.primary { background: var(--accent); color: white; border-color: transparent; }
+.requestActions button.primary:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 87%, black); }
+.requestActions button:disabled { opacity: .5; }
+.requestActions .cancelTurn { margin-right: auto; background: transparent; border-color: transparent; color: var(--quiet); }
+.requestActions .denyRequest, .desktopQuestionActions .answerError, .codexApprovalError {
+  color: light-dark(#b42323, #ffaaa0); border-color: light-dark(#f2baba, #955451);
+}
+.requestActions .denyRequest:hover:not(:disabled) { background: light-dark(#fff0f0, #462322); }
+.codexApprovalQueue {
+  flex: none; max-height: min(50dvh, 480px); overflow: auto; padding: 12px;
+  overscroll-behavior: contain;
+}
+.codexApprovalCard, .codexApprovalError { max-width: 856px; margin: auto; }
+.codexApprovalError { padding: 10px; overflow-wrap: anywhere; }
+.codexApprovalCard + .codexApprovalCard { margin-top: 12px; }
+.approvalBody { display: grid; grid-template-columns: minmax(0, 1fr); gap: 9px; }
+.approvalBody :is(p, ul) { margin: 0; }
+.approvalBody .muted, .codexApprovalPath { font-size: 13px; color: var(--quiet); }
+.approvalBody code { font: 13px/1.6 var(--mono); color: var(--ink); }
+.codexApprovalFiles { padding-left: 20px; }
+.approvalBody summary { color: var(--heading); cursor: pointer; font-weight: 600; }
+.approvalBody pre {
+  max-height: 170px; overflow: auto; padding: 10px; margin: 6px 0 0; border-radius: 9px;
+  background: var(--side); font: 13px/1.6 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere;
+}
+.approvalCommand {
+  display: flex; gap: 10px; border-radius: 10px; background: #192333; color: #f5f8ff; padding: 12px;
+}
+.approvalCommand svg { flex: none; margin-top: 2px; color: #ffc574; }
+.approvalCommand pre { margin: 0; padding: 0; border-radius: 0; background: transparent; }
+@media (max-width: 600px) {
+  .requestCard { --pad: 12px; }
+  .requestHeader { gap: 7px; font-size: 1rem; padding-block: 9px; }
+  .desktopQuestions { margin-top: 8px; width: calc(100% - 16px); }
+  .codexApprovalQueue { padding: 8px; }
+  .desktopQuestionList, .approvalBody { padding-block: 12px; }
+  .requestCard textarea, .planQuestions input:not([type=radio]) { font-size: 16px; }
+  .desktopQuestionActions span { flex-basis: 100%; }
+  .requestActions { gap: 6px; }
+  .requestActions button, .questionOption { min-height: 44px; }
+  .requestActions button { padding-inline: 10px; }
+  .requestActions .cancelTurn { padding-inline: 2px; }
 }
 @media (max-height: 550px) {
-  .desktopQuestionList { max-height: 23dvh; }
-  .desktopQuestionActions { padding: 4px 10px; }
+  .desktopQuestions, .codexApprovalQueue { max-height: 48dvh; overflow: auto; }
+  .desktopQuestionList { max-height: none; overflow: visible; }
 }
-.codexApprovalQueue {
-  flex: none;
-  max-height: min(38dvh, 380px);
-  overflow: auto;
-  padding: 10px clamp(12px, 4vw, 32px);
-  border-bottom: 1px solid var(--line);
-  background: var(--side);
+.desktopQuestions:has(+ .codexApprovalQueue), .desktopQuestions + .codexApprovalQueue {
+  max-height: 27dvh; overflow: auto;
 }
-.codexApprovalCard, .codexApprovalError {
-  max-width: 900px;
-  margin: 0 auto 8px;
-  padding: 12px 14px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: var(--card);
-}
-.codexApprovalCard:last-child { margin-bottom: 0; }
-.codexApprovalCard h2 { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; font-size: 1rem; }
-.codexApprovalCard h2 svg { color: light-dark(#87520a, #ffd193); flex: none; }
-.codexApprovalCard p, .codexApprovalCard ul { margin-block: 6px; font-size: .89rem; overflow-wrap: anywhere; }
-.codexApprovalCard pre { max-height: 160px; overflow: auto; margin: 8px 0; padding: 8px; background: var(--side); white-space: pre-wrap; overflow-wrap: anywhere; }
-.codexApprovalCard details { margin-block: 7px; font-size: .89rem; }
-.codexApprovalCard .modeActions { margin-top: 8px; }
-.codexApprovalCard .modeActions button { min-height: 38px; }
-.codexApprovalError { color: var(--danger); }
 .tree > .chatNav {
   padding-left: 10px;
 }
@@ -644,7 +690,7 @@ footer {
 .composeBar {
   gap: 6px;
 }
-.modeSelect, .goalButton {
+.goalSetup {
   font: inherit;
   font-size: 12px;
   color: var(--ink);
@@ -653,27 +699,181 @@ footer {
   border-radius: 8px;
   padding: 5px 7px;
 }
-.modeSelect { flex: none; }
-.goalButton, .modeActions { display: inline-flex; align-items: center; gap: 6px; }
-.goalButton { white-space: nowrap; }
-.goalForm, .goalForm label, .planQuestions { display: grid; gap: 10px; }
+.composeAdd { position: relative; flex: none; }
+.composeAdd > button[aria-expanded="true"] { background: var(--selected); color: var(--ink); }
+.composeMenu {
+  position: absolute;
+  z-index: 12;
+  bottom: calc(100% + 8px);
+  left: 0;
+  min-width: 178px;
+  padding: 5px;
+  border: 1px solid var(--line);
+  border-radius: 15px;
+  background: var(--card);
+  box-shadow: 0 6px 28px #1522331a, 0 2px 6px #1522330a;
+}
+.composeMenu button {
+  width: 100%;
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  min-height: 38px;
+  padding: 0 11px;
+  border-radius: 10px;
+  white-space: nowrap;
+}
+.composeMenu button:hover:not(:disabled), .composeMode button:hover:not(:disabled) { background: var(--hover); }
+.composeMenu button[aria-pressed="true"] { color: var(--link); background: var(--side); }
+.composeMenu button svg:nth-child(2) { margin-left: auto; }
+.composeMenu button:disabled, .composeMode button:disabled { opacity: .52; }
+.composeMode {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 2px 2px 9px;
+  background: color-mix(in srgb, var(--link) 9%, var(--card));
+  color: var(--link);
+  border-radius: 99px;
+  font-size: 12px;
+  font-weight: 550;
+  white-space: nowrap;
+}
+.composeMode button { display: grid; place-items: center; padding: 0; width: 24px; height: 24px; border-radius: 50%; }
+.goalSetup, .modeActions { display: inline-flex; align-items: center; gap: 6px; }
+.goalSetup { white-space: nowrap; }
+.goalStrip {
+  --goal: var(--quiet);
+  display: flex; align-items: center; gap: 4px; margin-bottom: 7px; padding: 3px 8px 3px 3px;
+  color: var(--ink); background: color-mix(in srgb, var(--goal) 5%, var(--card));
+  border: 1px solid color-mix(in srgb, var(--goal) 14%, var(--line)); border-radius: 16px;
+}
+.goalStrip:is([data-status=active], [data-status=complete]) { --goal: light-dark(#107467, #7ddfc9); }
+.goalStrip:is([data-status=waiting], [data-status=blocked], [data-status=error], [data-status=usageLimited], [data-status=budgetLimited]) {
+  --goal: light-dark(#99500a, #ffca83);
+}
+.goalButton {
+  flex: 1; min-width: 0; display: flex; align-items: center; gap: 11px;
+  border-radius: 12px; padding: 6px 8px; text-align: left;
+}
+.goalButton:hover:not(:disabled) { background: color-mix(in srgb, var(--goal) 6%, transparent); }
+.goalMark, .goalControl {
+  flex: none; display: grid; place-items: center; border-radius: 50%;
+  color: var(--goal); width: 32px; height: 32px;
+}
+.goalMark { background: color-mix(in srgb, var(--goal) 10%, transparent); }
+.goalControl { border: 1px solid var(--line); background: var(--card); width: 36px; height: 36px; }
+.goalControl:disabled { opacity: .5; }
+.goalSummary { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.goalMetrics, .goalMetrics span { display: flex; align-items: center; gap: 5px; }
+.goalMetrics {
+  gap: 12px; color: var(--quiet); font-size: 12px; line-height: 1.5;
+  font-variant-numeric: tabular-nums; white-space: nowrap; min-width: 0;
+}
+.goalMetrics strong { color: var(--goal); font-weight: 650; }
+.goalMetrics strong, .goalMetrics .goalUsage, .goalObjective {
+  display: block; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+}
+.goalObjective { line-height: 1.45; }
+.goalMore { color: var(--quiet); flex: none; }
+.goalFullText { max-height: 29dvh; overflow: auto; line-height: 1.6; }
+.goalMeter { flex: 1; align-self: center; }
+.goalMeter progress { display: block; width: 100%; height: 8px; accent-color: light-dark(#107467, #7ddfc9); }
+.goalForm .modeActions { flex-wrap: wrap; }
+@media (max-width: 600px) {
+  .goalStrip { gap: 2px; padding: 2px 5px 2px 2px; margin-bottom: 5px; border-radius: 14px; }
+  .goalButton { gap: 6px; padding: 5px; }
+  .goalMark { width: 22px; height: 22px; background: transparent; }
+  .goalControl { width: 40px; height: 40px; }
+  .goalMore { display: none; }
+  .goalMetrics { font-size: 11px; gap: 8px; }
+  .goalMetrics span { gap: 3px; }
+  .goalObjective { font-size: 13px; }
+}
+@media (max-width: 365px) {
+  .goalMark, .goalMetrics svg { display: none; }
+  .goalMetrics { gap: 6px; }
+}
+.goalForm, .goalForm label { display: grid; gap: 10px; }
 .goalForm { margin-top: 16px; }
 .goalForm strong { white-space: pre-wrap; overflow-wrap: anywhere; }
 .goalStats { display: grid; gap: 10px; margin: 4px 0; background: var(--side); border-radius: 12px; padding: 14px; }
 .goalStats div { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 6px; }
 .goalStats dt { color: var(--quiet); }
 .goalStats dd { margin: 0; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-.goalForm textarea, .planQuestions input:not([type=radio]) {
+.goalForm textarea {
   width: 100%; padding: 8px; border: 1px solid var(--line); border-radius: 6px; font: inherit;
 }
-.planQuestions { background: var(--sidebar, #f5f7fa); padding: 16px; border: 1px solid var(--line); border-radius: 12px; margin: 12px 0; }
-.planQuestions fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
-.planQuestions legend { font-weight: 600; margin-bottom: 8px; }
-.questionOption { display: flex; align-items: baseline; gap: 8px; padding: 6px 0; }
-.questionOption small { display: block; color: var(--quiet); }
-.planActions { margin: 0 0 16px; }
-.modeActions button, .planQuestions button, .goalForm button { padding: 7px 12px; border: 1px solid var(--line); border-radius: 8px; }
-.modeActions .primary, .planQuestions .primary, .goalForm .primary { background: var(--green); color: white; justify-self: start; }
+.planResult {
+  min-width: 0; border: 1px solid var(--line); border-radius: 16px;
+  background: var(--card); box-shadow: 0 2px 6px #18241906;
+}
+.planToolbar, .planHeading, .planToggle, .planOpen, .planSubmit, .planReopen {
+  display: flex; align-items: center; gap: 7px;
+}
+.planToolbar {
+  padding: 8px 12px; gap: 3px; background: var(--side); border-radius: 15px;
+  flex-wrap: wrap; color: var(--quiet);
+}
+.planToolbar:has(+ .message) { border-radius: 15px 15px 0 0; border-bottom: 1px solid var(--line); }
+.planToggle, .planOpen { color: var(--ink); min-height: 32px; border-radius: 9px; font-weight: 600; }
+.planToggle { margin-right: auto; padding: 4px; }
+.planOpen { background: var(--card); border: 1px solid var(--line); padding: 4px 10px; font-size: 13px; }
+.planToolbar .replyCopy { min-height: 32px; padding: 6px; align-self: center; }
+.planToolbar .replyCopy svg { width: 16px; height: 16px; }
+.planToolbar .replyCopy span:empty { display: none; }
+.planResult > .message { padding: clamp(14px, 3vw, 24px); }
+.planResult .bubble > :first-child { margin-top: 0; }
+.planResult .bubble > :last-child { margin-bottom: 0; }
+dialog.planReader { width: min(880px, 100vw - 20px); max-height: 92dvh; }
+.planReader > section { padding: 0 clamp(14px, 4vw, 32px) 24px; }
+.planReader header {
+  position: sticky; top: 0; background: var(--card); border-bottom: 1px solid var(--line);
+  padding-block: 12px; z-index: 1;
+}
+.planDecision {
+  display: grid; gap: 6px; padding: 10px 14px 12px;
+  max-height: min(55dvh, 340px); overflow: auto; overscroll-behavior: contain;
+}
+.planHeading { justify-content: space-between; padding-left: 8px; font-size: 15px; }
+.planDecision label {
+  display: flex; align-items: center; gap: 10px; cursor: pointer;
+  padding: 8px 10px; min-height: 38px; border-radius: 10px; line-height: 1.45;
+}
+.planDecision label:hover { background: var(--side); }
+.planDecision label:has(input:checked) { background: var(--hover); font-weight: 600; }
+.planDecision input { flex: none; margin: 0; accent-color: var(--ink); width: 16px; height: 16px; }
+.planDecision .planFeedback[hidden] { display: none; }
+.planDecision .planFeedback {
+  padding: 10px 12px; border-radius: 11px; border: 1px solid var(--line);
+  background: var(--side); min-height: 66px; max-height: 120px;
+  field-sizing: content; overflow-y: auto;
+}
+.planDecision .planFeedback:focus { border-color: var(--link); background: var(--surface); }
+@media (max-height: 560px) {
+  .planDecision:has(.planFeedback:not([hidden])) { max-height: 70dvh; }
+  .planDecision .planFeedback { max-height: 72px; min-height: 48px; }
+  .planDecision .planSubmit { position: sticky; bottom: 0; }
+}
+.planSubmit {
+  justify-self: end; background: var(--ink); color: var(--surface); font-weight: 600;
+  padding: 8px 14px; border-radius: 22px; min-height: 36px; margin-top: 2px;
+}
+.planSubmit:hover:not(:disabled) { background: color-mix(in srgb, var(--ink) 86%, var(--surface)); }
+.planSubmit:disabled { opacity: .5; }
+.planReopen {
+  margin-bottom: 6px; padding: 6px 10px; font-size: 13px; border-radius: 16px;
+  border: 1px solid var(--line); font-weight: 600;
+}
+@media (max-width: 600px) {
+  .planToolbar { padding: 5px 7px; gap: 1px; }
+  .planToolbar button { min-height: 38px; }
+  .planDecision { padding: 7px 9px 9px; gap: 4px; }
+  .planDecision label, .planSubmit { min-height: 42px; }
+}
+.modeActions button, .goalForm button { padding: 7px 12px; border: 1px solid var(--line); border-radius: 8px; }
+.modeActions .primary, .goalForm .primary { background: var(--green); color: white; justify-self: start; }
 .vline {
   height: 13px;
   width: 1px;
@@ -1653,6 +1853,12 @@ dialog select {
   .composeBar {
     gap: 2px;
   }
+  .composeMenu button { min-height: 44px; }
+  .composeMode { padding-block: 0; gap: 3px; }
+  .composeMode button { width: 32px; height: 32px; }
+  .composeMode + .vline { display: none; }
+  .composeMode ~ .projectSelect { min-width: 0; padding-inline: 4px; }
+  .composeMode ~ .modelName small { display: none; }
   .modelName,
   .replyCopy,
   .moreChanges {
@@ -1694,6 +1900,11 @@ dialog select {
   .tree button {
     touch-action: manipulation;
   }
+}
+@media (max-width: 420px) {
+  .composeMode ~ .projectSelect { max-width: 30px; flex: none; }
+  .composeMode ~ .projectSelect span, .composeMode ~ .projectSelect svg:nth-child(3) { display: none; }
+  .composeMode ~ .modelName { padding-inline: 3px; }
 }
 @media (prefers-color-scheme: dark) {
   .composerRunning { color: #ffd193; }
