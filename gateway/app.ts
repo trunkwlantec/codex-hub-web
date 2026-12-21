@@ -240,7 +240,7 @@ export async function portal(options: { directory: string; origin: string; pushT
     store.touchSession(token(req));
     return {
       latestClientVersion: clientVersion,
-      tabOrder: store.tabOrder(id),
+      ...store.tabPreferences(id),
       websites: store.websites(id),
       sharedAgents: receivedAgents(id),
       devices: store.devices(id).map(({ toolIds, ...d }) => {
@@ -281,13 +281,15 @@ export async function portal(options: { directory: string; origin: string; pushT
     store.removeWebsite(member(req).id, req.params.id);
     return { ok: true };
   });
-  app.post<{ Body: { order?: unknown } }>("/api/account/tab-order", req => {
-    const account = member(req), order = req.body?.order;
+  app.post<{ Body: { order?: unknown; hiddenTabs?: unknown } }>("/api/account/tab-order", req => {
+    const account = member(req), order = req.body?.order, hidden = req.body?.hiddenTabs;
     const sites = new Set(store.websites(account.id).map(site => "web:" + site.id));
-    if (!Array.isArray(order) || order.length > 160 || new Set(order).size !== order.length ||
-      !order.every(key => typeof key === "string" && (sites.has(key) || /^(?:[a-f\d-]{36}:codex|shared:[a-f\d-]{36})$/i.test(key))))
+    if (!Array.isArray(order) || order.length > 161 || new Set(order).size !== order.length ||
+      !order.every(key => typeof key === "string" && (key === "inbox" || sites.has(key) || /^(?:[a-f\d-]{36}:codex|shared:[a-f\d-]{36})$/i.test(key))) ||
+      (hidden !== undefined && (!Array.isArray(hidden) || hidden.length > order.length ||
+        new Set(hidden).size !== hidden.length || !hidden.every(key => order.includes(key)))))
       throw fault(400, "标签顺序无效");
-    store.saveTabOrder(account.id, order);
+    store.saveTabOrder(account.id, order, hidden);
     return { ok: true };
   });
   app.post<{ Params: { id: string }; Body: { name: string } }>(

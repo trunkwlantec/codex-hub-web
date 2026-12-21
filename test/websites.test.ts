@@ -39,17 +39,25 @@ test("website tabs require a title, stay private, and retain order after restart
   assert.deepEqual((await request(other, "/api/devices")).json().websites, []);
   assert.equal((await request(other, edit, input)).statusCode, 404);
   assert.equal((await request(other, edit + "/remove", {})).statusCode, 404);
-  const order = ["web:" + saved.id];
+  const order = ["inbox", "web:" + saved.id];
   assert.equal((await request(other, "/api/account/tab-order", {order})).statusCode, 400);
+  for (const hiddenTabs of [null, "inbox", ["inbox", "inbox"], ["unknown"], ["web:" + randomUUID()]])
+    assert.equal((await request(owner, "/api/account/tab-order", {order, hiddenTabs})).statusCode, 400);
+  assert.equal((await request(owner, "/api/account/tab-order", {order, hiddenTabs:order})).statusCode, 200);
+  assert.deepEqual((await request(other, "/api/devices")).json().hiddenTabs, []);
   assert.equal((await request(owner, "/api/account/tab-order", {order})).statusCode, 200);
   await site.app.close();
   site = await portal(options);
   const restored = (await request(owner, "/api/devices")).json();
   assert.deepEqual(restored.websites, [saved]);
   assert.deepEqual(restored.tabOrder, order);
+  assert.deepEqual(restored.hiddenTabs, order);
   assert.equal((await request(owner, edit, {...input, title:"新标题"})).json().title, "新标题");
   assert.equal((await request(owner, edit + "/remove", {})).statusCode, 200);
   const after = (await request(owner, "/api/devices")).json();
   assert.deepEqual(after.websites, []);
-  assert.deepEqual(after.tabOrder, []);
+  assert.deepEqual(after.tabOrder, ["inbox"]);
+  assert.deepEqual(after.hiddenTabs, ["inbox"]);
+  assert.equal((await request(owner, "/api/account/tab-order", {order:["inbox"],hiddenTabs:[]})).statusCode, 200);
+  assert.deepEqual((await request(owner, "/api/devices")).json().hiddenTabs, []);
 });

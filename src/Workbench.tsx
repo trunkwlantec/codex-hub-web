@@ -35,6 +35,8 @@ import {
 } from "lucide-react";
 import { ConversationViewport, HistoryPager, useConversationHistory } from "./ConversationHistory";
 import { useUnreadThreads } from "./useUnreadThreads";
+import { ReplyQuestion } from "./ReplyQuestion";
+import { questionSuffix } from "./inline-question";
 import { ConversationTurn } from "./ConversationTurn";
 import { ArchiveList } from "./ArchiveList";
 import { UsagePanel } from "./UsagePanel";
@@ -75,6 +77,7 @@ const blank: Health = {
 type Submission = {
   request: string;
   feedbackKey?: string;
+  answerKey?: string;
   scope: string;
   text: string;
   files: string[];
@@ -201,7 +204,7 @@ export function Workbench({ single }: { single?: SingleThread } = {}) {
   const preview = inHistory ? null : outgoing;
   const visibleFiles = submitted ? files.filter(f => !submitted.files.includes(f.id)) : files;
   const [editedRequest, setEditedRequest] = useState("");
-  const showDraft = !submitted || !!submitted.feedbackKey || draft !== submitted.text || editedRequest === submitted.request;
+  const showDraft = !submitted || !!submitted.feedbackKey || !!submitted.answerKey || draft !== submitted.text || editedRequest === submitted.request;
   useEffect(() => {
     if (!confirmed) return;
     if (outgoing === confirmed && inHistory) {
@@ -301,6 +304,19 @@ export function Workbench({ single }: { single?: SingleThread } = {}) {
     !thread?.historyOnly && !attention && newest.items.some(i => i.proposedPlan) ? newest.id : null;
   const planKey = modeKey + ":feedback:" + planTurn;
   const reviewed = !!planTurn && closedPlan === planKey;
+  const lastMessage = newest?.items.findLast(item => item.role === "assistant" || item.role === "user");
+  const written = writable && newest?.status === "completed" && lastMessage?.role === "assistant" &&
+    !lastMessage.proposedPlan && !thread?.archived && !thread?.historyOnly && scope !== "archive" &&
+    !attention && !inputRequest && !selectedDetail?.desktopQuestions?.length && !planTurn &&
+    !threadRunning && (!preview || submitted?.answerKey) ? questionSuffix(lastMessage.displayText ?? lastMessage.text) : undefined;
+  const answerKey = modeKey + ":question:" + newest?.id;
+  const [, refreshQuestion] = useState(0);
+  const answerState = written && sessionStorage.getItem(answerKey);
+  function showQuestion(show: boolean) {
+    if (show) sessionStorage.removeItem(answerKey);
+    else sessionStorage.setItem(answerKey, "closed");
+    refreshQuestion(n => n + 1);
+  }
   function closePlan() {
     setClosedPlan(planKey);
     requestAnimationFrame(() => input.current?.focus());
@@ -627,6 +643,10 @@ export function Workbench({ single }: { single?: SingleThread } = {}) {
     if (sent.request && (threadId || id) && sessionStorage.getItem(receiptKey(id, project) + ":mode") !== "goal") {
       setConfirmed({ ...sent, scope: receiptKey(threadId || id, null) + ":composer" });
     }
+    if (sent.answerKey) {
+      sessionStorage.setItem(sent.answerKey, "sent");
+      return;
+    }
     if (sent.feedbackKey) {
       if (sessionStorage.getItem(sent.feedbackKey)?.trim() === sent.text) sessionStorage.removeItem(sent.feedbackKey);
       setClosedPlan(sent.feedbackKey);
@@ -727,7 +747,7 @@ export function Workbench({ single }: { single?: SingleThread } = {}) {
           : "",
     );
   };
-  async function act(action: string, extra: Record<string, unknown> = {}, feedbackKey?: string) {
+  async function act(action: string, extra: Record<string, unknown> = {}, separate?: Pick<Submission, "feedbackKey" | "answerKey">) {
     if (busy || !writable) return;
     if (pending) {
       await reconcile();
@@ -745,10 +765,10 @@ export function Workbench({ single }: { single?: SingleThread } = {}) {
       stick.current = true;
       setConfirmed(null);
       const text = String(extra.prompt);
-      const attachments = feedbackKey ? [] : files;
+      const attachments = separate ? [] : files;
       sessionStorage.setItem(
         submittedKey,
-        JSON.stringify({ request: reqId, scope: submittedKey, text, feedbackKey, files: attachments.map(f => f.id),
+        JSON.stringify({ request: reqId, scope: submittedKey, text, ...separate, files: attachments.map(f => f.id),
           names: attachments.map(f => f.name), previous: matchingItems(selectedDetail, text) } satisfies Submission),
       );
     }
@@ -1123,6 +1143,8 @@ export function Workbench({ single }: { single?: SingleThread } = {}) {
                       </button>
                     )}
                     <ConversationTurn turn={t} threadId={detail.thread.id}
+                      questionView={written && newest?.id === t.id && answerState !== "sent"
+                        ? answerState === "closed" ? () => showQuestion(true) : "docked" : undefined}
                       watchFirstReply={newest?.id === t.id && health.online && !attention} />
                   </Fragment>
                 ))
@@ -1200,12 +1222,20 @@ export function Workbench({ single }: { single?: SingleThread } = {}) {
             {planTurn && !reviewed && <PlanDecision key={planKey} feedbackKey={planKey}
               disabled={!health.online || busy || !!pending || threadRunning}
               implement={() => void act("executePlan", { planTurn })}
-              revise={prompt => void act("send", { prompt, mode: "plan", ...modelChoice }, planKey)}
+              revise={prompt => void act("send", { prompt, mode: "plan", ...modelChoice }, { feedbackKey: planKey })}
               dismiss={closePlan} />}
             {reviewed && <button className="planReopen" onClick={() => setClosedPlan(undefined)}>
               {tr("实施此计划？")}<ChevronRight size={15} aria-hidden="true" />
             </button>}
-            <div className="composer" hidden={!!planTurn && !reviewed}>
+            {written && !answerState && <ReplyQuestion key={answerKey} questions={written.questions}
+              locked={busy || !!pending} online={health.online}
+              dismiss={() => showQuestion(false)}
+              send={prompt => {
+                if (sameConversation() && !sessionStorage.getItem(answerKey) && !sessionStorage.getItem(receiptKey(id, project)))
+                  void act("send", { prompt }, { answerKey });
+              }} />}
+            <div className="composer" hidden={!!planTurn && !reviewed}
+              data-compact={written && !answerState && !visibleFiles.length && !uploading && mode === "default" && !draft || undefined}>
               <DraftAttachments files={visibleFiles} uploadingImage={uploadingImage}
                 remove={fileId => saveFiles(files.filter(f => f.id !== fileId))} />
               <ComposerInput send={send}

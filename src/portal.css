@@ -429,11 +429,18 @@ button.portalButton.danger {
 .settingsMenuItems .settingsMenuLogout { color: light-dark(#a03b34, #ffaca4); }
 .tabOrderDialog ol { padding: 0; margin: 0 0 16px; list-style: none; }
 .tabOrderDialog li { display: flex; align-items: center; gap: 8px; padding: 7px 0; border-bottom: 1px solid var(--line); }
-.tabOrderDialog li img { flex: none; }
+.tabOrderDialog li > :is(img, svg) { flex: none; }
+.tabOrderDialog li[data-hidden] > :is(img, svg, span) { color: var(--quiet); opacity: .75; }
+.tabOrderDialog li[data-hidden] .tabVisibility { background: var(--side); color: var(--quiet); }
+.tabOrderDialog li:not([data-hidden]) .tabVisibility { color: var(--green); }
 .tabOrderDialog li > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .tabOrderDialog li small { display: block; color: var(--quiet); }
 .tabOrderDialog li button { flex: none; min-width: 36px; min-height: 38px; }
 .tabOrderDialog li button:disabled { opacity: .35; }
+@media (max-width: 420px) {
+  .tabOrderDialog li { gap: 2px; }
+  .tabOrderDialog li > span { margin-left: 5px; }
+}
 .passwordDialog .accountName { overflow-wrap: anywhere; }
 .passwordDialog h2, .passwordActions { display: flex; align-items: center; gap: 8px; }
 .passwordDialog .portalForm p { margin: 0; }

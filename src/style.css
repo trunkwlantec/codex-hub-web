@@ -283,6 +283,112 @@ button:hover:not(:disabled) {
 .desktopQuestions {
   flex: none; width: min(856px, 100% - 24px); margin: 12px auto 4px;
 }
+.writtenQuestion, .replyPanel {
+  margin-top: 12px;
+  padding: 15px 20px;
+  border: 1px solid color-mix(in srgb, var(--user-ink) 9%, var(--card));
+  border-radius: 24px;
+  background: var(--card);
+  color: var(--user-ink);
+  overflow-wrap: anywhere;
+}
+.writtenChoice { margin-top: 8px; }
+.suggested {
+  margin-left: 8px;
+  padding: 2px 6px;
+  background: var(--user-bg);
+  color: var(--quiet);
+  border-radius: 6px;
+  font-weight: 400;
+}
+.optionDetail { display: block; margin-top: 3px; font-size: .9em; font-weight: 400; color: var(--quiet); }
+.reopenQuestion, .replyHead, .replyChoice, .replyActions, .replyActions label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.reopenQuestion { padding: 7px 12px; border: 1px solid var(--line); border-radius: 99px; margin-top: 10px; }
+.replyPanel {
+  margin: 0 0 10px;
+  padding-top: 0;
+  max-height: min(52dvh, 460px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  line-height: 1.55;
+  font-size: 15px;
+}
+.replyHead {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--card);
+  color: var(--quiet);
+  padding: 15px 0;
+}
+.replyHead .icon { margin: 0 -6px 0 auto; }
+.replyGroup + .replyGroup { border-top: 1px solid var(--line); margin-top: 14px; padding-top: 16px; }
+.replyGroup strong { display: block; font-weight: 600; margin-bottom: 14px; }
+.replyChoice { position: relative; align-items: flex-start; padding: 6px 0; font-weight: 500; cursor: pointer; }
+.replyChoice input {
+  appearance: none;
+  width: 24px;
+  height: 24px;
+  flex: none;
+  margin: 0;
+  border: 1px solid var(--line);
+  background: var(--user-bg);
+  border-radius: 5px;
+  cursor: pointer;
+}
+.replyChoice input:checked { background: var(--user-ink); border-color: var(--user-ink); }
+.replyChoice:hover input { border-color: var(--quiet); }
+.replyChoice svg { position: absolute; top: 10px; left: 4px; pointer-events: none; color: var(--card); }
+.replyChoice input:not(:checked) + svg { visibility: hidden; }
+.replyActions { margin-top: 13px; flex-wrap: wrap; }
+.replyActions label { flex: 1; min-width: 0; color: var(--quiet); padding-left: 4px; }
+.replyActions label svg { flex: none; }
+.replyActions textarea {
+  min-width: 0;
+  width: 100%;
+  resize: none;
+  field-sizing: content;
+  max-height: 6em;
+  background: transparent;
+  color: var(--user-ink);
+  font-size: 16px;
+  padding: 4px;
+  border: 0;
+  outline: none;
+}
+.replyActions textarea::placeholder { color: color-mix(in srgb, var(--quiet) 60%, transparent); }
+.replyActions label:focus-within { color: var(--ink); }
+.replySend, .replySkip { border-radius: 99px; padding: 5px 11px; border: 1px solid var(--line); font-weight: 600; }
+.replySend { background: var(--user-ink); color: var(--card); border-color: transparent; }
+.replySend:disabled { opacity: .4; }
+.replySend:enabled:hover { opacity: .85; background: var(--user-ink); }
+.replySkip:enabled:hover, .reopenQuestion:hover { background: var(--user-bg); }
+.composer[data-compact] {
+  display: grid;
+  grid-template-columns: auto minmax(0,1fr) auto auto;
+  align-items: center;
+  gap: 6px;
+  padding: 10px;
+  border-radius: 30px;
+}
+.composer[data-compact] .composeBar { display: contents; }
+.composer[data-compact] :is(.projectSelect, .vline, .modelName span, .modelName small, .modelName svg:last-child) { display: none; }
+.composer[data-compact] .composeAdd { grid-area: 1 / 1; }
+.composer[data-compact] textarea { grid-area: 1 / 2; min-height: 0; height: 30px; line-height: 26px; }
+.composer[data-compact] .modelName { grid-area: 1 / 3; }
+.composer[data-compact] .submit { grid-area: 1 / 4; }
+@media (max-width: 540px) {
+  .replyPanel { padding: 0 14px 12px; border-radius: 20px; }
+  .replyHead { padding: 6px 0; }
+  .replyActions { gap: 6px; justify-content: end; margin-top: 6px; }
+  .replyActions label { flex-basis: 100%; }
+  .replyActions button { min-height: 40px; padding-inline: 16px; }
+  .composer[data-compact] { padding: 5px; gap: 1px; }
+}
 .codexApprovalCard {
   --accent: #a04b05;
   --tint: light-dark(#fff3d9, #392912);

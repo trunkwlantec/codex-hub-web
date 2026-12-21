@@ -195,12 +195,28 @@ function panelFromUrl(params = new URLSearchParams(location.search)): PortalPane
   return params.get("shares") === "sent" ? { kind: "sent", category: params.get("category") === "sessions" ? "sessions" : "agents" } : null;
 }
 
+type DashboardTab = PortalTab & (
+  { device: Device; deviceTool: ToolId } | { shared: true; grant: IncomingAgentGrant } | { website: Website } | { inbox: true }
+);
+function dashboardTabs(devices: Device[], incomingAgents: IncomingAgentGrant[] | null, websites: Website[], order: string[]) {
+  const sharedDevices = new Map((incomingAgents || []).map(grant => [sharedTabKey(grant.device, grant.tool), grant]));
+  return sortTabs<DashboardTab>(
+    [...devices.flatMap(device => device.tools.filter(isToolId).map(deviceTool => ({
+      key: toolKey(device.id, deviceTool), label: device.name, icon: toolIcons[deviceTool], tool: toolLabels[deviceTool], device, deviceTool,
+    }))), ...[...sharedDevices].map(([key, grant]) => ({
+      key, label: grant.name, icon: toolIcons[grant.tool], tool: toolLabels[grant.tool], shared: true as const, grant,
+    })), ...websites.map(website => ({
+      key: "web:" + website.id, label: website.title, tool: tr("网址"), website,
+    })), { key: "inbox", label: tr("别人共享"), tool: tr("会话"), inbox: true }], order);
+}
+
 function Dashboard({ user, exit }: { user: User; exit: () => void }) {
   usePushFocus(user.id);
   const [fullscreen, setFullscreen] = useState(() => Boolean(document.fullscreenElement));
   const fullscreenLabel = fullscreen ? tr("退出全屏") : tr("全屏");
   const [devices, setDevices] = useState<Device[] | null>(null);
   const [incomingAgents, setIncomingAgents] = useState<IncomingAgentGrant[] | null>(null);
+  const [hiddenTabs, setHiddenTabs] = useState<string[]>([]);
   const [tabOrder, setTabOrder] = useState<string[]>([]);
   const [websites, setWebsites] = useState<Website[]>([]);
   const tabBar = useRef<HTMLElement>(null);
@@ -245,24 +261,19 @@ function Dashboard({ user, exit }: { user: User; exit: () => void }) {
   const current = devices?.find((d) => d.id === selected);
   const currentKey = current ? toolKey(current.id, tool) : null;
   const site = panel?.kind === "website" ? websites.find(item => item.id === panel.id) : undefined;
-  const sharedDevices = new Map((incomingAgents || []).map(grant => [sharedTabKey(grant.device, grant.tool), grant]));
   const agentGrants = panel?.kind === "agent" ? (incomingAgents || []).filter(grant =>
     grant.device === panel.device && grant.tool === panel.tool) : [];
   const activeGrant = panel?.kind === "agent" ? (panel.grant ? agentGrants.find(grant => grant.id === panel.grant) :
     agentGrants.find(grant => grant.project === fullAgentScope) ?? agentGrants[0]) : undefined;
   const fullGrant = activeGrant?.project === fullAgentScope ? activeGrant : undefined;
   const fullKey = fullGrant ? sharedTabKey(fullGrant.device, fullGrant.tool) : null;
-  const tabs = sortTabs<PortalTab & ({ device: Device; deviceTool: ToolId } | { shared: true; grant: IncomingAgentGrant } | { website: Website })>(
-    [...(devices || []).flatMap(device => device.tools.filter(isToolId).map(deviceTool => ({
-      key: toolKey(device.id, deviceTool), label: device.name, icon: toolIcons[deviceTool], tool: toolLabels[deviceTool], device, deviceTool,
-    }))), ...[...sharedDevices].map(([key, grant]) => ({
-      key, label: grant.name, icon: toolIcons[grant.tool], tool: toolLabels[grant.tool], shared: true as const, grant,
-    })), ...websites.map(website => ({
-      key: "web:" + website.id, label: website.title, tool: tr("网址"), website,
-    }))], tabOrder);
+  const tabs = devices ? dashboardTabs(devices, incomingAgents, websites, tabOrder) : [];
+  const visibleTabs = tabs.filter(tab => !hiddenTabs.includes(tab.key));
+  const activeTabKey = panel?.kind === "incoming" ? "inbox" :
+    panel?.kind === "agent" ? sharedTabKey(panel.device, panel.tool) : site ? "web:" + site.id : currentKey;
   useEffect(() => {
     tabBar.current?.querySelector('[aria-current="page"]')?.scrollIntoView({ block: "nearest", inline: "nearest" });
-  }, [panel?.kind, site?.id, currentKey, fullKey, tabs.length, tabOrder.join(","), fullscreen]);
+  }, [panel?.kind, site?.id, currentKey, fullKey, visibleTabs.length, tabOrder.join(","), hiddenTabs.join(","), fullscreen]);
   const phase = useConnectionPhase(serviceUnstable ||
     Boolean(current?.connected && !current.upgradeRequired && unstableDevice === currentKey) ||
     Boolean(fullGrant?.connected && unstableDevice === fullKey));
@@ -332,19 +343,23 @@ function Dashboard({ user, exit }: { user: User; exit: () => void }) {
     setSelected(null);
     setDialog("");
   }, [user.id]);
-  function openAgent(grant: IncomingAgentGrant) {
+  const activateTab = useCallback((tab: DashboardTab, replace = false) => {
+    if ("device" in tab) return choose(tab.device.id, tab.deviceTool, { replace });
+    if ("website" in tab) return openPanel({ kind: "website", id: tab.website.id }, replace);
+    if ("inbox" in tab) return openPanel({ kind: "incoming", id: lastIncoming.current }, replace);
+    const { grant } = tab;
     const full = grant.project === fullAgentScope;
     const prefix = forDevice(user.id, grant.device, "", grant.tool, grant.id).prefix;
     const persisted = new URLSearchParams(full ? sessionStorage.getItem(prefix + "location") ?? "" : "");
     openPanel({ kind: "agent", device: grant.device, tool: grant.tool, grant: full ? grant.id : "",
-      thread: persisted.get("thread") ?? "", project: persisted.get("project") ?? "" });
-  }
+      thread: persisted.get("thread") ?? "", project: persisted.get("project") ?? "" }, replace);
+  }, [user.id, choose, openPanel]);
   const openShared = (id = "") => openPanel({ kind: "incoming", id });
   const refresh = useCallback(async (signal?: AbortSignal) => {
     const seq = ++revision.current;
     try {
       const deadline = AbortSignal.timeout(8000);
-      const result = await api<{ devices: Device[]; latestClientVersion: string; sharedAgents?: IncomingAgentGrant[]; tabOrder?: string[]; websites?: Website[] }>(
+      const result = await api<{ devices: Device[]; latestClientVersion: string; sharedAgents?: IncomingAgentGrant[]; tabOrder?: string[]; hiddenTabs?: string[]; websites?: Website[] }>(
         "devices", undefined, "/api/", signal ? AbortSignal.any([signal, deadline]) : deadline,
       );
       if (!alive.current || signal?.aborted || seq !== revision.current) return;
@@ -352,6 +367,7 @@ function Dashboard({ user, exit }: { user: User; exit: () => void }) {
       setDevices(result.devices);
       setIncomingAgents(result.sharedAgents || []);
       setTabOrder(result.tabOrder || []);
+      setHiddenTabs(result.hiddenTabs || []);
       setWebsites(result.websites || []);
       setLatestVersion(result.latestClientVersion);
       setError("");
@@ -365,15 +381,18 @@ function Dashboard({ user, exit }: { user: User; exit: () => void }) {
       }
       const deviceId = params.get("device");
       const selectedDevice = result.devices.find(d => d.id === deviceId);
-      const first = selectedDevice || result.devices[0];
-      if (first && (!selectedDevice || (!params.has("thread") && first.tools.length > 0 &&
-        currentToolInUrl() === "codex" && !first.tools.includes("codex"))))
-        choose(first.id, first.tools.find(isToolId) || "codex", { replace: true });
-      if (!first && result.sharedAgents?.length) {
-        const grant = result.sharedAgents[0];
-        openPanel({ kind: "agent", device: grant.device, tool: grant.tool, grant: grant.id, thread: "" }, true);
-      } else if (!first && result.websites?.length) {
-        openPanel({ kind: "website", id: result.websites[0].id }, true);
+      if (selectedDevice) {
+        if (!params.has("thread") && selectedDevice.tools.length && !selectedDevice.tools.includes(currentToolInUrl()))
+          choose(selectedDevice.id, selectedDevice.tools.find(isToolId) || "codex", { replace: true });
+        return;
+      }
+      const available = dashboardTabs(result.devices, result.sharedAgents || [], result.websites || [], result.tabOrder || []);
+      const first = available.find(tab => !result.hiddenTabs?.includes(tab.key));
+      // Keep the onboarding page for new accounts with only the default inbox.
+      if (first && (available.length > 1 || result.tabOrder?.length)) activateTab(first, true);
+      else if (deviceId) {
+        history.replaceState({}, "", location.pathname);
+        setSelected(null);
       }
     } catch (e) {
       if (!alive.current || signal?.aborted || seq !== revision.current) return;
@@ -381,7 +400,7 @@ function Dashboard({ user, exit }: { user: User; exit: () => void }) {
       else if (isConnectionError(e)) setServiceUnstable(true);
       else setError(reason(e));
     }
-  }, [choose, openPanel]);
+  }, [choose, activateTab]);
   useEffect(() => {
     alive.current = true;
     const stop = whileVisible(() => {
@@ -457,11 +476,16 @@ function Dashboard({ user, exit }: { user: User; exit: () => void }) {
     <div className="portalShell" data-reconnecting={reconnecting} data-connection={phase}>
       <header className="deviceBar">
         <nav className="deviceTabs" aria-label={tr("我的标签页")} ref={tabBar}>
-          {tabs.map(tab => {
+          {visibleTabs.map(tab => {
             const { key } = tab;
+            if ("inbox" in tab) return <button key={key} aria-current={panel?.kind === "incoming" ? "page" : undefined}
+              onClick={() => { if (panel?.kind !== "incoming") activateTab(tab); }}>
+              <Inbox className="deviceToolIcon" aria-hidden="true" />
+              <span className="deviceLabel">{tab.label}</span>
+            </button>;
             if ("website" in tab) return <button key={key} title={tab.label + " · " + new URL(tab.website.url).host}
               aria-current={site?.id === tab.website.id ? "page" : undefined}
-              onClick={() => openPanel({ kind: "website", id: tab.website.id })}>
+              onClick={() => activateTab(tab)}>
               <Globe className="deviceToolIcon" aria-hidden="true" />
               <span className="deviceLabel">{tab.label}</span>
             </button>;
@@ -472,7 +496,7 @@ function Dashboard({ user, exit }: { user: User; exit: () => void }) {
               aria-current={activeShare ? "page" : undefined}
               aria-label={tab.label + " · " + tab.tool + tr(" · 共享")} title={tab.label + " · " + tab.grant.ownerName + tr(" 共享")}
               onClick={() => {
-                if (!activeShare) openAgent(tab.grant);
+                if (!activeShare) activateTab(tab);
               }}>
               <img className="deviceToolIcon" data-tool={tab.grant.tool} src={tab.icon} alt="" />
               <span className="deviceLabel">{tab.label}</span>
@@ -490,7 +514,7 @@ function Dashboard({ user, exit }: { user: User; exit: () => void }) {
               title={d.name + " · " + toolLabels[deviceTool] + " · " + (unstable && d.connected && !d.upgradeRequired ? state.label : deviceState(d, deviceTool))}
               aria-label={d.name + " · " + toolLabels[deviceTool] + " · " + state.label}
               onClick={() => {
-                if (panel !== null || currentKey !== key) choose(d.id, deviceTool);
+                if (panel !== null || currentKey !== key) activateTab(tab);
               }}
             >
               <img className="deviceToolIcon" data-tool={deviceTool} src={toolIcons[deviceTool]} alt="" />
@@ -502,11 +526,6 @@ function Dashboard({ user, exit }: { user: User; exit: () => void }) {
             </button>
             );
           })}
-          <button aria-current={panel?.kind === "incoming" ? "page" : undefined}
-            onClick={() => { if (panel?.kind !== "incoming") openShared(lastIncoming.current); }}>
-            <Inbox className="deviceToolIcon" aria-hidden="true" />
-            <span className="deviceLabel">{tr("别人共享")}</span>
-          </button>
         </nav>
         {phase === "failed" && <button className="retryConnection" onClick={retryConnection}
           aria-label={tr("连接异常，立即重试")}>{tr("重试")}</button>}
@@ -548,7 +567,13 @@ function Dashboard({ user, exit }: { user: User; exit: () => void }) {
           search={sentSearch[panel.category]} setSearch={value => setSentSearch(old => ({ ...old, [panel.category]: value }))}
           open={(device, nextTool, thread) => choose(device, nextTool, { thread })}
           manageAgent={setSentAgent} refreshKey={sentRevision} /> : panel ?
-        <SharedInbox id={panel.id} account={user.id} open={openShared} /> : (
+        <SharedInbox id={panel.id} account={user.id} open={openShared} /> : devices && !visibleTabs.length && !current ? (
+        <div className="portalEmpty">
+          <h1>{tr("所有标签已隐藏")}</h1>
+          <button className="portalButton" onClick={() => show("tab-order")}><ListOrdered size={17} />{tr("调整标签顺序")}</button>
+          {!devices.length && <button className="plainButton" onClick={add}>{tr("添加Codex")}</button>}
+        </div>
+      ) : (
         <div className="portalEmpty">
           {current ? <MonitorOff /> : <Network />}
           <h1>
@@ -594,7 +619,7 @@ function Dashboard({ user, exit }: { user: User; exit: () => void }) {
         {current && <button onClick={() => show("agent-share")}>
           <Share2 size={17} aria-hidden="true" />{tr("共享 Codex")}
         </button>}
-        <button onClick={() => show("tab-order")}><ListOrdered size={17} aria-hidden="true" />{tr("调整标签顺序")}</button>
+        <button disabled={!devices} onClick={() => show("tab-order")}><ListOrdered size={17} aria-hidden="true" />{tr("调整标签顺序")}</button>
         <button onClick={() => show("notifications")}><Bell size={17} aria-hidden="true" />{tr("消息通知")}</button>
         {document.fullscreenEnabled && <button onClick={() => { show(""); void toggleFullscreen(); }}>
           {fullscreen ? <Minimize size={17} aria-hidden="true" /> : <Maximize size={17} aria-hidden="true" />}
@@ -614,16 +639,27 @@ function Dashboard({ user, exit }: { user: User; exit: () => void }) {
             revision.current++;
             setWebsites(list => list.filter(item => item.id !== id));
             setTabOrder(order => order.filter(key => key !== "web:" + id));
+            setHiddenTabs(keys => keys.filter(key => key !== "web:" + id));
             show("");
             history.replaceState({}, "", location.pathname);
             setPanel(null);
             void refresh();
           }} />}
       {dialog === "notifications" && <PushSettingsDialog close={() => show("settings")} />}
-      {dialog === "tab-order" && <TabOrderDialog tabs={tabs} close={() => show("settings")} save={order => {
+      {dialog === "tab-order" && <TabOrderDialog tabs={tabs} hiddenTabs={hiddenTabs} close={() => show("settings")} save={(order, hidden) => {
         revision.current++;
         setTabOrder(order);
+        setHiddenTabs(hidden);
         show("");
+        if ((activeTabKey && hidden.includes(activeTabKey)) || (!activeTabKey && !panel)) {
+          const next = sortTabs(tabs, order).find(tab => !hidden.includes(tab.key));
+          if (next) activateTab(next, true);
+          else {
+            history.replaceState({}, "", location.pathname);
+            setSelected(null);
+            setPanel(null);
+          }
+        }
       }} />}
       {dialog === "agent-share" && current && <ManageAgentShare key={currentKey} device={current.id} name={current.name} tool={tool}
         close={() => show("settings")} />}

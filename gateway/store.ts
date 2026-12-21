@@ -112,6 +112,8 @@ export class Store {
         this.db.exec("ALTER TABLE users ADD COLUMN lastLogin INTEGER");
       if (!fields.includes("tabOrder"))
         this.db.exec("ALTER TABLE users ADD COLUMN tabOrder TEXT NOT NULL DEFAULT '[]'");
+      if (!fields.includes("hiddenTabs"))
+        this.db.exec("ALTER TABLE users ADD COLUMN hiddenTabs TEXT NOT NULL DEFAULT '[]'");
       const sessionFields = this.db.prepare("PRAGMA table_info(sessions)").all().map(c => c.name);
       if (!sessionFields.includes("lastSeen"))
         this.db.exec("ALTER TABLE sessions ADD COLUMN lastSeen INTEGER");
@@ -321,12 +323,15 @@ export class Store {
       )
       .all(owner) as unknown as Omit<Device, "owner">[];
   }
-  tabOrder(owner: string): string[] {
-    const row = this.db.prepare("SELECT tabOrder FROM users WHERE id=?").get(owner);
-    return (JSON.parse(String(row?.tabOrder ?? "[]")) as string[]).filter(key => /^(?:[a-f\d-]{36}:codex|(?:web|shared):[a-f\d-]{36})$/i.test(key));
+  tabPreferences(owner: string) {
+    const row = this.db.prepare("SELECT tabOrder,hiddenTabs FROM users WHERE id=?").get(owner);
+    const keys = (value: unknown) => (JSON.parse(String(value ?? "[]")) as string[]).filter(key =>
+      /^(?:inbox|[a-f\d-]{36}:codex|(?:web|shared):[a-f\d-]{36})$/i.test(key));
+    return { tabOrder: keys(row?.tabOrder), hiddenTabs: keys(row?.hiddenTabs) };
   }
-  saveTabOrder(owner: string, order: string[]) {
-    this.db.prepare("UPDATE users SET tabOrder=? WHERE id=?").run(JSON.stringify(order), owner);
+  saveTabOrder(owner: string, order: string[], hidden?: string[]) {
+    this.db.prepare("UPDATE users SET tabOrder=?,hiddenTabs=COALESCE(?,hiddenTabs) WHERE id=?")
+      .run(JSON.stringify(order), hidden ? JSON.stringify(hidden) : null, owner);
   }
   websites(owner: string) {
     return this.db.prepare("SELECT id,title,url FROM website_tabs WHERE owner=? ORDER BY rowid").all(owner);
@@ -347,7 +352,9 @@ export class Store {
   removeWebsite(owner: string, id: string) {
     if (!this.db.prepare("DELETE FROM website_tabs WHERE id=? AND owner=?").run(id, owner).changes)
       throw fault(404, "网址标签不存在");
-    this.saveTabOrder(owner, this.tabOrder(owner).filter(key => key !== "web:" + id));
+    const { tabOrder, hiddenTabs } = this.tabPreferences(owner);
+    const keep = (key: string) => key !== "web:" + id;
+    this.saveTabOrder(owner, tabOrder.filter(keep), hiddenTabs.filter(keep));
   }
   owned(owner: string, id: string) {
     const device = this.db.prepare(`SELECT id FROM devices WHERE owner=? AND id=? AND ${codexDevice}`).get(owner, id);

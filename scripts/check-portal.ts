@@ -96,13 +96,50 @@ async function checkWebsite(page: Page, width: number) {
   const frame = await page.locator(".websitePane iframe").boundingBox();
   assert(bar && frame && Math.abs(frame.y - bar.y - bar.height) < 1);
   assert(!page.url().includes("docs.example"));
-  await settings.click();
-  await page.getByRole("button", {name:"调整标签顺序"}).click();
-  await page.getByLabel("上移 团队文档").click();
-  await page.getByRole("button", {name:"保存顺序"}).click();
+  const orderDialog = page.getByRole("dialog", {name:"调整标签顺序"});
+  async function manageTabs() {
+    await settings.click();
+    await page.getByRole("button", {name:"调整标签顺序"}).click();
+    await expect(orderDialog).toBeVisible();
+  }
+  async function saveTabs() {
+    await orderDialog.getByRole("button", {name:"保存", exact:true}).click();
+    await expect(orderDialog).toHaveCount(0);
+  }
+  await manageTabs();
+  await expect(orderDialog.locator(".tabVisibility")).toHaveCount(4);
+  const moveWebsite = orderDialog.getByLabel("上移 团队文档");
+  if (await orderDialog.locator("li").last().getByText("团队文档").count()) await moveWebsite.click();
+  await moveWebsite.click();
+  await orderDialog.getByLabel("上移 别人共享").click();
+  await orderDialog.getByLabel("隐藏 办公电脑").click();
+  await orderDialog.screenshot({path:join(tmpdir(),"codex-tab-settings-" + width + ".png")});
+  assert(await orderDialog.evaluate(el => el.scrollWidth <= el.clientWidth));
+  await saveTabs();
   await expect(tabs.locator("button").nth(1)).toHaveText("团队文档");
   await page.reload();
   await expect(tabs.locator("button").nth(1)).toHaveAttribute("aria-current", "page");
+  await expect(tabs.locator(".deviceLabel")).toHaveText(["家用电脑", "团队文档", "别人共享"]);
+  await manageTabs();
+  await orderDialog.getByLabel("隐藏 团队文档").click();
+  await orderDialog.getByLabel("隐藏 别人共享").click();
+  await saveTabs();
+  await expect(tabs.getByRole("button")).toHaveCount(1);
+  await expect(tabs.getByRole("button")).toHaveAttribute("aria-current", "page");
+  await manageTabs();
+  await orderDialog.getByLabel("隐藏 家用电脑").click();
+  await saveTabs();
+  await expect(page.getByRole("heading", {name:"所有标签已隐藏"})).toBeVisible();
+  await page.reload();
+  await page.locator(".portalEmpty").getByRole("button", {name:"调整标签顺序"}).click();
+  for (const label of ["家用电脑","办公电脑","团队文档","别人共享"])
+    await orderDialog.getByLabel("显示 " + label).click();
+  await saveTabs();
+  await expect(tabs.locator(".deviceLabel")).toHaveText(["家用电脑","团队文档","别人共享","办公电脑"]);
+  await manageTabs();
+  await orderDialog.getByLabel("下移 别人共享").click();
+  await saveTabs();
+  await website.click();
   const guide = page.frameLocator('iframe[title="团队文档"]');
   await guide.getByRole("link").click();
   const input = guide.getByRole("textbox");
@@ -1626,7 +1663,9 @@ try {
           {id:"browser-code",role:"assistant",files:[],text:'~~~\n::browser-complete{title="代码示例"}\n~~~'},
         ] : []), {id:"message-"+(last-i),role:"assistant",files:last-i === 1
           ? [{...sampleImage, imageOffset:"对话 1\n\n".length}, packageFile, reportFile, {id:"c".repeat(64), name:"result.txt"}] : [],
-          text:"对话 "+(last-i)+"\n\n"+(last-i === 1 ? richReply : "这是一段历史消息。".repeat(55))}],
+          text:"对话 "+(last-i)+"\n\n"+(last-i === 1 ? richReply : "这是一段历史消息。".repeat(55)) +
+            (last-i === 25 ? "\n\n:::question_for_user{}\n\n### 按这份方案继续？\n\n1. **按方案实施**\n\n:::" :
+             last-i === 24 ? "\n\n:::question_for_user{recommend=1}\n\n### 选择版本？\n\n1. **精简版**\n   _便于测试_\n\n2. **完整版**\n\n:::" : "")}],
       }));
       return route.fulfill({json:{thread:{id:threadId,title:"家用电脑会话"}, turns,
         incremental:query.has("latest"), nextCursor:cursor === "earliest" ? null : cursor === "history" ? "earliest" : cursor ? "history" : "recent"}});
@@ -1641,6 +1680,34 @@ try {
     finishInitial();
     await expect(turns).toHaveCount(9);
     await expect(transcript.locator(".browserActivity")).toHaveText(["已检查手机布局", '已检查 "样例"']);
+    await expect(transcript).not.toContainText(":::question_for_user");
+    const earlierQuestion = transcript.getByRole("region",{name:"选择版本？"});
+    await expect(earlierQuestion.getByText("推荐")).toBeVisible();
+    await expect(earlierQuestion.getByText("便于测试")).toBeVisible();
+    await expect(earlierQuestion.getByRole("button")).toHaveCount(0);
+    const replyPanel = page.locator("footer .replyPanel");
+    await expect(replyPanel).toContainText("按这份方案继续？");
+    await expect(transcript).not.toContainText("按这份方案继续？");
+    const replySend = replyPanel.getByRole("button", {name:"发送", exact:true});
+    const option = replyPanel.getByRole("checkbox", {name:"按方案实施"});
+    const custom = replyPanel.getByRole("textbox");
+    await expect(replyPanel.locator(".replyActions button")).toHaveText(["跳过", "发送"]);
+    await expect(replySend).toBeDisabled();
+    await expect(option).not.toBeChecked();
+    await page.locator("footer").screenshot({path:join(tmpdir(),"reply-preview-"+width+".png")});
+    const originalDraft = await draft.inputValue();
+    await draft.fill("保留草稿");
+    const sends = writes.length;
+    await option.check();
+    await expect(replySend).toBeEnabled();
+    await expect(draft).toHaveValue("保留草稿");
+    await custom.fill("另一个回答");
+    await expect(option).not.toBeChecked();
+    await option.check();
+    await expect(custom).toHaveValue("");
+    await option.uncheck();
+    await expect(replySend).toBeDisabled();
+    await draft.fill(originalDraft);
     await expect(transcript.locator("pre code")).toContainText('::browser-complete{title="代码示例"}');
     const questions = transcript.locator(".user .questionReplies");
     await expect(questions).toHaveCount(1);
@@ -1769,6 +1836,34 @@ try {
     await expect(jump).toBeVisible();
     await scroller.evaluate(el => { el.scrollTop = el.scrollHeight; });
     await expect(jump).toHaveCount(0);
+    await replyPanel.getByRole("button", {name:"跳过"}).click();
+    const reopen = transcript.getByRole("button", {name:"重新回答问题"});
+    await expect(replyPanel).toHaveCount(0);
+    await reopen.click();
+    await replyPanel.getByRole("button", {name:"关闭问题"}).click();
+    await reopen.click();
+    assert.equal(writes.length, sends);
+    await draft.fill("保留草稿");
+    const prompts: string[] = [];
+    await page.route("**/tools/codex/actions", async route => {
+      const payload = route.request().postDataJSON();
+      assert.equal(payload.action, "send");
+      assert.equal(payload.threadId, threadId);
+      assert(!payload.attachments?.length);
+      prompts.push(payload.prompt);
+      if (prompts.length === 1) return route.fulfill({status:400,json:{error:"发送失败"}});
+      return route.fulfill({json:{state:"confirmed",threadId,message:"已同步"}});
+    });
+    await custom.fill("手动回答");
+    await replySend.click();
+    await expect.poll(() => prompts.length).toBe(1);
+    await expect(replySend).toBeEnabled();
+    await expect(custom).toHaveValue("手动回答");
+    if (width === 1360) await option.check();
+    await replySend.click();
+    await expect(replyPanel).toHaveCount(0);
+    assert.deepEqual(prompts,["手动回答",width === 1360 ? "按方案实施" : "手动回答"]);
+    await expect(draft).toHaveValue("保留草稿");
     const fits = await page.evaluate(
       () =>
         document.documentElement.scrollWidth === innerWidth &&

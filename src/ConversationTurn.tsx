@@ -6,6 +6,7 @@ import remarkGfm from "remark-gfm";
 import {
   Folder,
   CircleAlert,
+  MessageCircleQuestion,
   ChevronRight,
   FileDiff,
   ChevronDown,
@@ -25,6 +26,7 @@ import type { ChatAttachment, ChangedFile, Item, Turn, TurnIssue } from "./api";
 import { useWorkspace } from "./workspace";
 import { copyText } from "./clipboard";
 import { ImageViewer } from "./ImageViewer";
+import { questionSuffix, replyToCopy, type InlineQuestion } from "./inline-question";
 import { ChangeReview } from "./ChangeReview";
 
 type ViewImage = (src: string, alt: string) => void;
@@ -192,11 +194,26 @@ function InlineImage({ src, alt, view }: { src: string; alt: string; view: ViewI
   );
 }
 
-function Message({ item }: { item: Item }) {
+type QuestionView = "docked" | (() => void);
+
+function WrittenQuestion({ question }: { question: InlineQuestion }) {
+  return <section className="writtenQuestion" aria-label={question.title}>
+    <strong>{question.title}</strong>
+    {question.choices.map(({ label, description }, i) =>
+      <div className="writtenChoice" key={i}>{label}
+        {question.recommended === i + 1 && <small className="suggested">{tr("推荐")}</small>}
+        {description && <span className="optionDetail">{description}</span>}
+      </div>)}
+  </section>;
+}
+
+function Message({ item, questionView }: { item: Item; questionView?: QuestionView }) {
   const { base } = useWorkspace();
   const [viewing, setViewing] = useState<{ src: string; alt: string }>();
   const view: ViewImage = (src, alt) => setViewing({ src, alt });
-  const body = item.displayText ?? item.text;
+  const text = item.displayText ?? item.text;
+  const parsed = item.role === "assistant" ? questionSuffix(text) : undefined;
+  const body = parsed?.body ?? text;
   const downloads = item.files.filter(file => file.imageOffset === undefined);
   const replies = item.role === "user" ? questionReplies(body) : undefined;
   return (
@@ -289,6 +306,12 @@ function Message({ item }: { item: Item }) {
           </Markdown>
         </div>
       )}
+      {parsed && !questionView && parsed.questions.map((question, i) =>
+        <WrittenQuestion key={i} question={question} />)}
+      {parsed && typeof questionView === "function" &&
+        <button type="button" className="reopenQuestion" onClick={questionView}>
+          <MessageCircleQuestion size={15} />{tr("重新回答问题")}
+        </button>}
     </div>
   );
 }
@@ -526,10 +549,12 @@ const replyWaitMs = 30_000;
 export function ConversationTurn({
   turn,
   threadId,
+  questionView,
   watchFirstReply = false,
 }: {
   turn: Turn;
   threadId: string;
+  questionView?: QuestionView;
   watchFirstReply?: boolean;
 }) {
   const live = turn.status === "inProgress";
@@ -589,7 +614,8 @@ export function ConversationTurn({
               index === final &&
               blocks[index - 1]?.kind !== "work" &&
               time && <div className="timeLabel">{time}</div>}
-            {b.item.proposedPlan ? <PlanResult item={b.item} live={live} /> : <Message item={b.item} />}
+            {b.item.proposedPlan ? <PlanResult item={b.item} live={live} /> :
+              <Message item={b.item} questionView={index === final ? questionView : undefined} />}
           </Fragment>
         );
       })}
@@ -610,7 +636,7 @@ export function ConversationTurn({
         />
       )}
       {final >= 0 && blocks[final].kind === "message" && !blocks[final].item.proposedPlan && (
-        <ReplyCopy text={(blocks[final] as { item: Item }).item.text} />
+        <ReplyCopy text={replyToCopy((blocks[final] as { item: Item }).item.text)} />
       )}
       {(issue || slowReply) && (
         <div className="turnIssue" data-state={issue && !issue.retrying ? "failed" : "waiting"}
