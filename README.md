@@ -1,6 +1,6 @@
 # Codex Hub
 
-[简体中文](README.zh-CN.md) · [Quick start](#start-a-portal) · [Remote access](#access-codex-hub-away-from-home) · [Deployment](docs/deployment.md) · [Architecture](docs/architecture.md) · [Security](docs/security.md)
+[简体中文](README.zh-CN.md) · [Download v0.8.14](https://github.com/trunkwlantec/codex-hub-web/releases/tag/v0.8.14) · [Quick start](#start-a-portal) · [Remote access](#access-codex-hub-away-from-home) · [Deployment](docs/deployment.md) · [Architecture](docs/architecture.md) · [Security](docs/security.md)
 
 **Continue a Codex chat on your phone when you’re away from your computer. Share a specific Codex instance with teammates who sign in with their own accounts, or share just one chat and choose who can read it and who can reply and upload files.**
 
@@ -40,21 +40,37 @@ Swipe across the tabs on your phone and tap your home or office PC to see its pr
 
 **Codex Hub v0.8.14** can run on Docker Desktop or in a local Linux VM. **Codex Hub Client** runs alongside Codex Desktop on each Windows machine. The client connects out to your server, so the client itself needs no inbound port. Keep the host awake, online and signed in, with both apps running.
 
+### Put the tabs you use most within reach
+
+On your phone, move **Shared with me** next to your office PC and hide the hosts you rarely use. Go to **Settings → Reorder tabs**, use the arrows to move a tab and the eye to hide or show it, then select **Save**. Your order and visibility follow your account across devices. Hiding a tab keeps its connection and sharing permissions intact. You can restore it in the same menu, even if you hid every tab.
+
+<p align="center">
+  <img src="docs/screenshots/tabs.en.png" width="360" alt="Reorder hosts, a website and Shared with me using the arrows and eye buttons" />
+</p>
+
+Use **Settings → Add website** to give a project page a title and URL. Sites that allow embedding open inside Codex Hub. You can switch to a chat and back without losing your place on the page. With the website selected, use **Settings → Edit website** to change or remove it. If a site blocks embedding, choose **Open in new window** there.
+
 ## From a bug report to a fix
 
 ![Attach a screenshot of the bug, review the plan, then download the report.](docs/scenarios/bug-to-report.webp)
 
 1. **Show the problem.** Paste a screenshot or attach a PDF, Word document, XLSX spreadsheet, Markdown, TXT, HTML or ZIP file. Open the thumbnail to inspect it before sending. Attach up to six files per message, 20 MB each.
-2. **Review the approach.** When the host supports it, choose **Plan**, review the proposal, then select **Implement plan**. Open the goal indicator to check progress, time and token usage.
+2. **Choose how to work.** Tap **+** in the composer. Choose **Plan mode** to review a proposal and select **Implement plan** or send feedback. Choose **Goal mode** to set an objective and track progress, time and token usage. These options appear on supported hosts. The active mode appears next to **+**. Use **×** to turn it off.
 3. **Follow up from another device.** Sign in and open the same chat. Review file changes, tap a screenshot in a reply to open the original, or download a linked result up to 100 MB. If the connection drops during submission, choose **Check again** before resending.
 
-A chat in **Shared with me** uses the same conversation view as your own chats. Switch between conversations grouped by sender. A read-only grant hides the composer. An interactive grant applies only to that chat and never grants approval rights.
+Shared chats use the same conversation view as your own. In a read-only chat the composer is hidden. With **Can interact**, you can reply in that chat and use the tools the owner’s host supports. [Compare sharing permissions](#share-only-what-a-teammate-needs).
 
 ## Answer questions and review requests on your phone
 
-1. Pair with a trusted HTTPS portal. Save your work and quit Codex Desktop when prompted. The Windows client starts one App Server and opens Desktop against it. Keep the client running while tasks are active.
-2. Open the conversation on your phone. Answer pending questions in the chat. For supported approvals, sign in as the account that paired the host, review the command or changes, and choose a decision. Unsupported requests still require Desktop.
-3. When upgrading from the optional v0.8.4 approval hook, review the prompt to remove the old hook. The shared App Server does not require it.
+<p align="center">
+  <img src="docs/screenshots/modes.en.png" width="31%" alt="Open the plus menu for attachments, Plan mode and Goal mode" />
+  <img src="docs/screenshots/question.en.png" width="31%" alt="Choose which tests to rerun or type your own reply" />
+  <img src="docs/screenshots/approval.en.png" width="31%" alt="Review the command and working directory before allowing it once or denying it" />
+</p>
+
+**Answer a question.** If Codex asks which tests to rerun, select an option or type your own answer in the question card above the composer. Tap **Send** to post it as a chat message. Your draft and attachments stay in the composer. **Skip** or **×** dismisses the card without sending anything. While it is still the latest question, tap **Reopen question** in the chat to bring it back.
+
+**Review an approval.** On HTTPS, the Windows client and Codex Desktop share one local App Server. Sign in with the account that paired the host. For a supported request, check the working directory and the command or proposed changes, then choose **Allow once** or **Deny**. Sharing a chat does not delegate approval. Some requests still require Codex Desktop.
 
 Trusted LAN HTTP keeps the desktop connection mode. Open Codex Desktop manually and handle approvals there. The generic client requires manual upgrades. Self-hosters can opt into [signed module updates](docs/deployment.md#signed-module-updates).
 
@@ -77,6 +93,10 @@ Open **Shared with me** in the top bar to browse chats grouped by sender. Search
 ## Start a portal
 
 Already have a portal account? [Connect your Windows machine](#connect-windows).
+
+For a new deployment, download **codex-hub-0.8.14-source.zip** from the [v0.8.14 release](https://github.com/trunkwlantec/codex-hub-web/releases/tag/v0.8.14) and extract it. The Windows ZIP connects to an existing portal. It does not install the server.
+
+**Upgrading from v0.8.4?** [Back up the portal data](docs/deployment.md#backup-and-recovery), keep the same Compose project name and data volume, then upgrade the portal and Windows client together. Keep the existing binding. If you enabled the old approval hook, review the removal prompt when upgrading. The shared App Server no longer needs it.
 
 ### Quick trial on a trusted LAN (HTTP)
 
@@ -166,7 +186,7 @@ The portal and client default to Chinese. Select **English** on the sign-in page
 
 1. Install Node.js 24 or later and sign in to the Microsoft Store version of Codex Desktop. For HTTPS, save your work and quit Codex Desktop before connecting. The client will reopen it.
 2. On the portal, select **Settings → Add Codex**. Download the Windows ZIP and copy a one-time pairing code. The code expires in 10 minutes.
-3. Extract the entire ZIP, then open **Codex Hub Client.exe → Pair & connect**. Verify the address and enter the code. The generic release ZIP also asks for your portal’s HTTPS or trusted LAN HTTP address. A ZIP downloaded from your portal already includes it.
+3. Extract the entire ZIP, then open **Codex Hub Client.exe → Pair & connect**. Verify the address and enter the code. The portal download includes your site address. If you use **codex-hub-client-windows-0.8.14.zip** from GitHub instead, enter your portal’s HTTPS or trusted LAN HTTP address and the code.
 4. Once the client says **Online**, open the new host tab in the browser. Repeat with a fresh code for each additional machine.
 
 ![Codex Hub Client in English, connected to a sample portal on Windows](docs/screenshots/client.en.png)
