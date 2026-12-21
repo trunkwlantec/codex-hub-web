@@ -23,6 +23,13 @@ for (const shell of ["powershell.exe", "pwsh.exe"]) {
       const check = `
 $ErrorActionPreference = 'Stop'
 [Console]::InputEncoding = New-Object Text.UTF8Encoding($false)
+# Isolate enrollment from the Store installation on the test machine.
+New-Item -ItemType Directory -Path ./app/resources -Force | Out-Null
+New-Item -ItemType File -Path ./app/ChatGPT.exe,./app/resources/codex.exe | Out-Null
+function Get-AppxPackage([string]$Name) {
+    if ($Name -ne 'OpenAI.Codex') { throw 'Unexpected desktop package' }
+    [pscustomobject]@{ InstallLocation = $PWD.Path }
+}
 function Submit-Form([string]$Code, [bool]$Rebind = $false, [string]$Tool = 'codex', [string]$Origin = '') {
     $json = @{code=$Code;rebind=$Rebind;origin=$Origin} | ConvertTo-Json -Compress
     [Console]::SetIn([IO.StringReader]::new($json))
