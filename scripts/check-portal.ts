@@ -71,7 +71,17 @@ async function checkWebsite(page: Page, width: number) {
     });
   });
   await settings.click();
+  const menu = page.locator(".settingsMenu");
+  const current = menu.getByRole("group", { name: "当前 Codex", exact: true });
+  await expect(current).toContainText("家用电脑");
+  await expect(current.getByRole("button")).toHaveText(["Codex 设置", "共享 Codex"]);
+  await expect(menu.getByRole("group", { name: "全局设置" }).getByRole("button", { name: "添加网址" })).toBeVisible();
+  assert(await menu.evaluate(el => el.scrollWidth <= el.clientWidth));
+  await menu.screenshot({path:join(tmpdir(), "hub-settings-" + width + ".png")});
   await page.getByRole("button", { name: "English", exact: true }).click();
+  await expect(menu.getByRole("group", { name: "Current Codex" })).toBeVisible();
+  await expect(menu.getByRole("group", { name: "Global settings" })).toBeVisible();
+  assert(await menu.evaluate(el => el.scrollWidth <= el.clientWidth));
   await expect(page.getByRole("button", { name: "Change password" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Share Codex", exact: true })).toBeVisible();
   await expect(tabs.getByRole("button", { name: "Shared with me", exact: true })).toBeVisible();
@@ -197,6 +207,11 @@ async function checkWebsite(page: Page, width: number) {
   await expect(second).toHaveValue("第二份草稿");
   assert.equal(requests, loaded + 1);
   await settings.click();
+  const currentSite = menu.getByRole("group", { name: "当前网址" });
+  await expect(currentSite).toContainText("第二个网址");
+  await expect(currentSite.getByRole("button")).toHaveText(["编辑网址"]);
+  await expect(current).toHaveCount(0);
+  await menu.screenshot({path:join(tmpdir(), "hub-website-settings-" + width + ".png")});
   await page.getByRole("button", {name:"编辑网址"}).click();
   await page.getByRole("button", {name:"移除",exact:true}).click();
   await page.getByRole("button", {name:"确认移除"}).click();
@@ -230,6 +245,7 @@ async function checkOwnPassword(page: Page, username: string, isAdmin: boolean) 
   const menu = page.getByRole("dialog", { name: "设置", exact: true });
   await settings.click();
   if (isAdmin) {
+    await expect(menu.locator(".settingsContext")).toHaveCount(0);
     await menu.getByRole("button", { name: "English", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Users", exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: "Add user", exact: true })).toBeVisible();
@@ -1386,6 +1402,8 @@ try {
     await menu.getByRole("button", { name: "别人共享", exact: true }).click();
     await expect(page.getByRole("heading", { name: "别人共享" })).toBeVisible();
     await settings.click();
+    await expect(menu.locator(".settingsContext")).toHaveCount(0);
+    await expect(menu.getByRole("group", { name: "全局设置" })).toBeVisible();
     await menu.getByRole("button", { name: "我共享的", exact: true }).click();
     await expect(page.getByRole("heading", { name: "我共享的" })).toBeVisible();
     const categories = page.getByRole("group", { name: "共享类型" });

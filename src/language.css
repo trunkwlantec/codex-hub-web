@@ -27,6 +27,7 @@
 .languageSwitch button:hover { color: var(--ink); }
 .portalLanding > .languageSwitch { position: absolute; top: 18px; right: 20px; }
 .portalLanding:has(.languageSwitch) { padding-block: 78px 48px; }
-.settingsMenu .languageSwitch { margin: 2px 8px 10px; }
+.settingsLanguage .languageSwitch { margin-left: auto; }
+.settingsLanguage .languageSwitch svg { display: none; }
 .brand .languageSwitch { margin-left: auto; }
 .localLanguage { display: flex; justify-content: center; padding: 6px 0; }

@@ -397,7 +397,7 @@ button.portalButton.danger {
 .settingsMenu {
   position: fixed;
   inset: 50px 12px auto auto;
-  width: min(272px, calc(100vw - 24px));
+  width: min(328px, calc(100vw - 24px));
   max-height: calc(100dvh - 64px);
   margin: 0;
   color: var(--ink);
@@ -406,27 +406,58 @@ button.portalButton.danger {
 }
 .settingsMenu::backdrop { background: #111c281a; backdrop-filter: none; }
 .adminPage .settingsMenu { top: 58px; right: calc(max(0px, (100vw - 1240px) / 2) + clamp(18px, 4vw, 60px)); }
-.settingsMenu > section { padding: 10px; }
-.settingsMenu header { margin: 0; padding-left: 8px; }
-.settingsMenu h2 { font-size: 1.1rem; }
-.settingsMenuAccount { margin: 0 8px 8px; font-size: .86rem; color: var(--quiet); overflow-wrap: anywhere; }
-.settingsMenuAccount strong { color: var(--ink); }
-.settingsMenuItems { display: grid; gap: 2px; }
-.settingsMenuItems button {
+.settingsMenu > section { padding: 10px 12px; }
+.settingsMenu header { margin: 0 0 8px; padding-left: 8px; }
+.settingsMenu h2 { font-size: 1.15rem; }
+.settingsMenu h3 { margin: 0; color: var(--quiet); font-size: 12px; font-weight: 600; }
+.settingsContext { padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--side); }
+.settingsContextInfo { display: flex; align-items: center; gap: 10px; padding: 0 2px; }
+.settingsContextInfo > :is(img, svg) { flex: none; }
+.settingsContextInfo > div { min-width: 0; }
+.settingsContextInfo strong { display: block; margin-top: 2px; font-size: 15px; overflow-wrap: anywhere; }
+.settingsContextActions { display: flex; gap: 8px; margin-top: 10px; }
+.settingsContextActions button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex: 1;
+  min-height: 36px;
+  padding: 6px 4px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 550;
+}
+.settingsContextActions svg { flex: none; }
+.settingsMenuItems { display: grid; }
+.settingsMenuItems h3 { padding: 8px 10px 4px; }
+.settingsContext + .settingsMenuItems h3 { padding-top: 16px; }
+.settingsMenuItems > button, .settingsLanguage, .settingsMenuLogout {
   display: flex;
   align-items: center;
   gap: 10px;
-  min-height: 40px;
-  padding: 7px 10px;
+  min-height: 38px;
+  padding: 6px 10px;
   border-radius: 8px;
   text-align: left;
 }
-.settingsMenuItems button[aria-current="page"] { font-weight: 650; background: var(--selected); }
-.settingsMenuItems .settingsMenuDivider, .settingsMenuItems .settingsMenuLogout {
+.settingsMenuItems > button > svg, .settingsLanguage > svg { color: var(--quiet); }
+.settingsMenuItems > button[aria-current="page"] { font-weight: 650; background: var(--selected); }
+.settingsLanguage { padding-block: 3px; }
+.settingsMenuBottom {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
   margin-top: 6px;
+  padding: 7px 0 0 10px;
   border-top: 1px solid var(--line);
 }
-.settingsMenuItems .settingsMenuLogout { color: light-dark(#a03b34, #ffaca4); }
+.settingsMenuAccount { margin: 0; font-size: .86rem; color: var(--quiet); overflow-wrap: anywhere; }
+.settingsMenuAccount strong { color: var(--ink); }
+.settingsMenuLogout { flex: none; color: light-dark(#a03b34, #ffaca4); }
 .tabOrderDialog ol { padding: 0; margin: 0 0 16px; list-style: none; }
 .tabOrderDialog li { display: flex; align-items: center; gap: 8px; padding: 7px 0; border-bottom: 1px solid var(--line); }
 .tabOrderDialog li > :is(img, svg) { flex: none; }
@@ -463,5 +494,5 @@ button.portalButton.danger {
   .deviceBar .barIcon { min-width: 40px; min-height: 44px; justify-content: center; }
   .settingsMenu { top: 44px; right: 8px; }
   .adminPage .settingsMenu { top: 50px; right: 14px; }
-  .settingsMenuItems button { min-height: 44px; }
+  .settingsMenuItems > button, .settingsLanguage, .settingsMenuLogout, .settingsContextActions button { min-height: 44px; }
 }

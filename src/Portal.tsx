@@ -601,25 +601,28 @@ function Dashboard({ user, exit }: { user: User; exit: () => void }) {
         </div>
       )}
       {dialog === "settings" && <SettingsMenu account={user.name} close={() => show("")}
+        context={current ? {
+          label: tr("当前 Codex"), name: current.name,
+          icon: <img src={toolIcons[tool]} width="22" height="22" alt="" />,
+          actions: <>
+            <button onClick={() => show("device")}><Laptop size={16} aria-hidden="true" />{tr("Codex 设置")}</button>
+            <button onClick={() => show("agent-share")}><Share2 size={16} aria-hidden="true" />{tr("共享 Codex")}</button>
+          </>,
+        } : site ? {
+          label: tr("当前网址"), name: site.title,
+          icon: <Globe size={22} aria-hidden="true" />,
+          actions: <button onClick={() => show("website-edit")}><Pencil size={16} aria-hidden="true" />{tr("编辑网址")}</button>,
+        } : undefined}
         changePassword={() => show("password")} logout={() => { show(""); void logout(); }}>
+        <button onClick={add} disabled={busy}><Plus size={17} aria-hidden="true" />{tr("添加Codex")}</button>
+        <button onClick={() => show("website-add")}><Globe size={17} aria-hidden="true" />{tr("添加网址")}</button>
+        <button disabled={!devices} onClick={() => show("tab-order")}><ListOrdered size={17} aria-hidden="true" />{tr("调整标签顺序")}</button>
         <button aria-current={panel?.kind === "incoming" ? "page" : undefined} onClick={() => openShared()}>
           <Inbox size={17} aria-hidden="true" />{tr("别人共享")}
         </button>
         <button aria-current={panel?.kind === "sent" ? "page" : undefined} onClick={() => openPanel({ kind: "sent", category: "agents" })}>
           <Send size={17} aria-hidden="true" />{tr("我共享的")}
         </button>
-        <button className="settingsMenuDivider" onClick={add} disabled={busy}>
-          <Plus size={17} aria-hidden="true" />{tr("添加Codex")}
-        </button>
-        <button onClick={() => show("website-add")}><Globe size={17} aria-hidden="true" />{tr("添加网址")}</button>
-        {site && <button onClick={() => show("website-edit")}><Pencil size={17} aria-hidden="true" />{tr("编辑网址")}</button>}
-        {current && <button onClick={() => show("device")}>
-          <Laptop size={17} aria-hidden="true" />{tr("Codex 设置")}
-        </button>}
-        {current && <button onClick={() => show("agent-share")}>
-          <Share2 size={17} aria-hidden="true" />{tr("共享 Codex")}
-        </button>}
-        <button disabled={!devices} onClick={() => show("tab-order")}><ListOrdered size={17} aria-hidden="true" />{tr("调整标签顺序")}</button>
         <button onClick={() => show("notifications")}><Bell size={17} aria-hidden="true" />{tr("消息通知")}</button>
         {document.fullscreenEnabled && <button onClick={() => { show(""); void toggleFullscreen(); }}>
           {fullscreen ? <Minimize size={17} aria-hidden="true" /> : <Maximize size={17} aria-hidden="true" />}
