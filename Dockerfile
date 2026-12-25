@@ -1,4 +1,4 @@
-FROM node:24-bookworm-slim AS build
+FROM node:26-bookworm-slim AS build
 RUN apt-get update && apt-get install -y --no-install-recommends mono-mcs libmono-system-windows-forms4.0-cil libmono-system-web-extensions4.0-cil && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY package*.json ./
@@ -16,7 +16,7 @@ COPY test/ test/
 ARG PORTAL_ORIGIN
 RUN npm run client:pack && npm prune --omit=dev
 
-FROM node:24-bookworm-slim
+FROM node:26-bookworm-slim
 WORKDIR /app
 ENV NODE_ENV=production PORTAL_HOST=0.0.0.0 PORTAL_PORT=8080 PORTAL_DATA=/data
 RUN mkdir /data && chown node:node /data
